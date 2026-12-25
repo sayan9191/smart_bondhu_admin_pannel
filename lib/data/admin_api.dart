@@ -8,6 +8,15 @@ class AdminApi {
 
   final ApiClient _client;
 
+  /// Returns the session token.
+  Future<String> login(String email, String password) async {
+    final response = await _client.dio.post<Map<String, dynamic>>(
+      '/auth/admin/login',
+      data: {'email': email, 'password': password},
+    );
+    return response.data!['access_token'] as String;
+  }
+
   Future<DashboardStats> getDashboardStats({
     String? startDate,
     String? endDate,

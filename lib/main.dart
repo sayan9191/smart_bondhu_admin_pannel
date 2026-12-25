@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:smartbandhu_admin/core/config/app_config.dart';
 import 'package:smartbandhu_admin/core/network/api_client.dart';
+import 'package:smartbandhu_admin/core/session/admin_session.dart';
 import 'package:smartbandhu_admin/core/theme/app_theme.dart';
 import 'package:smartbandhu_admin/data/admin_api.dart';
+import 'package:smartbandhu_admin/features/auth/login_page.dart';
 import 'package:smartbandhu_admin/shell/admin_shell_page.dart';
 import 'package:smartbandhu_admin/widgets/admin_splash_view.dart';
 
@@ -48,6 +50,8 @@ class _BootstrapApp extends StatefulWidget {
 }
 
 class _BootstrapAppState extends State<_BootstrapApp> {
+  final _session = AdminSession();
+  AdminApi? _api;
   Future<void>? _bootFuture;
   int _bootAttempt = 0;
 
@@ -59,6 +63,8 @@ class _BootstrapAppState extends State<_BootstrapApp> {
 
   Future<void> _bootstrap() async {
     await AppConfig.init().timeout(const Duration(seconds: 5));
+    await _session.restore();
+    _api = AdminApi(ApiClient(_session));
   }
 
   @override
@@ -68,11 +74,10 @@ class _BootstrapAppState extends State<_BootstrapApp> {
       future: _bootFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.done && !snapshot.hasError) {
-          final api = AdminApi(ApiClient());
           if (kDebugMode) {
             debugPrint('SmartBondhu Admin API → ${AppConfig.apiBaseUrl}');
           }
-          return SmartBondhuAdminApp(api: api);
+          return SmartBondhuAdminApp(api: _api!, session: _session);
         }
 
         if (snapshot.hasError) {
@@ -116,17 +121,25 @@ class _BootstrapAppState extends State<_BootstrapApp> {
 }
 
 class SmartBondhuAdminApp extends StatelessWidget {
-  const SmartBondhuAdminApp({super.key, required this.api});
+  const SmartBondhuAdminApp({super.key, required this.api, required this.session});
 
   final AdminApi api;
+  final AdminSession session;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: AppConfig.appName,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      home: AdminShellPage(api: api),
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => MaterialApp(
+        // A new key also closes any page opened on top when the session ends.
+        key: ValueKey(session.isLoggedIn),
+        title: AppConfig.appName,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        home: session.isLoggedIn
+            ? AdminShellPage(api: api, onLogout: session.end)
+            : LoginPage(api: api, session: session),
+      ),
     );
   }
 }

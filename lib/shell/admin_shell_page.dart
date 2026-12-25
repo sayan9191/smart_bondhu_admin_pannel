@@ -10,9 +10,10 @@ import 'package:smartbandhu_admin/features/dashboard/dashboard_page.dart';
 import 'package:smartbandhu_admin/features/users/users_page.dart';
 
 class AdminShellPage extends StatefulWidget {
-  const AdminShellPage({super.key, required this.api});
+  const AdminShellPage({super.key, required this.api, required this.onLogout});
 
   final AdminApi api;
+  final VoidCallback onLogout;
 
   @override
   State<AdminShellPage> createState() => _AdminShellPageState();
@@ -75,6 +76,9 @@ class _AdminShellPageState extends State<AdminShellPage> {
             ),
           ],
         ),
+        actions: [
+          IconButton(tooltip: 'Log out', onPressed: widget.onLogout, icon: const Icon(Icons.logout_rounded)),
+        ],
       ),
       body: _pageForIndex(_index),
       bottomNavigationBar: SafeArea(

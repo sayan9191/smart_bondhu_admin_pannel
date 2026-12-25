@@ -1,8 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:smartbandhu_admin/core/config/app_config.dart';
+import 'package:smartbandhu_admin/core/session/admin_session.dart';
 
 class ApiClient {
-  ApiClient() {
+  ApiClient([AdminSession? session]) {
     _dio = Dio(
       BaseOptions(
         baseUrl: AppConfig.apiBaseUrl,
@@ -15,11 +16,38 @@ class ApiClient {
         headers: {'Content-Type': 'application/json'},
       ),
     );
+    if (session != null) _dio.interceptors.add(_SessionInterceptor(session));
     _dio.interceptors.add(_ColdStartRetryInterceptor(_dio));
   }
 
   late final Dio _dio;
   Dio get dio => _dio;
+}
+
+/// Sends the admin session, and returns to the login page when it is refused.
+class _SessionInterceptor extends Interceptor {
+  _SessionInterceptor(this._session);
+
+  final AdminSession _session;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    final token = _session.token;
+    if (token != null) options.headers['Authorization'] = 'Bearer $token';
+    handler.next(options);
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    // Only when the refused session is still the current one: a late answer
+    // must not end a login made after it.
+    if (err.response?.statusCode == 401 &&
+        _session.token != null &&
+        err.requestOptions.headers['Authorization'] == 'Bearer ${_session.token}') {
+      _session.end();
+    }
+    handler.next(err);
+  }
 }
 
 /// Retries a failed GET once, after a short delay.
