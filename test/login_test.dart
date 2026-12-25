@@ -6,12 +6,15 @@ import 'package:smartbandhu_admin/core/config/app_config.dart';
 import 'package:smartbandhu_admin/core/network/api_client.dart';
 import 'package:smartbandhu_admin/core/session/admin_session.dart';
 import 'package:smartbandhu_admin/data/admin_api.dart';
+import 'package:smartbandhu_admin/features/auth/login_page.dart';
 import 'package:smartbandhu_admin/main.dart';
+import 'package:smartbandhu_admin/shell/admin_shell_page.dart';
 
 /// Accepts password "right" and the session "good"; refuses everything else.
 class _FakeServer extends Interceptor {
   String accepted = 'good';
   bool hasLogin = true;
+  bool isOpen = false;
   final seen = <String?>[];
 
   @override
@@ -33,7 +36,7 @@ class _FakeServer extends Interceptor {
           : answer(401, <String, dynamic>{'message': 'Wrong email or password'});
     }
     seen.add(options.headers['Authorization'] as String?);
-    if (options.headers['Authorization'] != 'Bearer $accepted') {
+    if (!isOpen && options.headers['Authorization'] != 'Bearer $accepted') {
       return answer(401, <String, dynamic>{'message': 'Please log in as admin'});
     }
     answer(400, <String, dynamic>{'message': 'not needed in this test'});
@@ -79,6 +82,7 @@ void main() {
   Future<void> logIn(WidgetTester tester, String password) async {
     await tester.enterText(find.byType(TextField).first, 'admin@example.com');
     await tester.enterText(find.byType(TextField).last, password);
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log in'));
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await settle(tester);
   }
@@ -109,10 +113,23 @@ void main() {
     session.allowWithoutLogin();
     await tester.pumpWidget(SmartBondhuAdminApp(api: api, session: session));
     await tester.pump();
-    expect(find.byTooltip('Log out'), findsOneWidget);
-    // The fake server refuses requests without a session, as the new one does.
+    expect(find.byType(AdminShellPage), findsOneWidget);
+    expect(find.byTooltip('Log out'), findsNothing, reason: 'there is no login to end');
+    // The server gets its login while the app is open.
+    server.hasLogin = true;
     await settle(tester);
     expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
+  });
+
+  testWidgets('the login page opens the app when the server turns out to have no login', (tester) async {
+    start(tester);
+    server
+      ..hasLogin = false
+      ..isOpen = true;
+    await tester.pumpWidget(SmartBondhuAdminApp(api: api, session: session));
+    await settle(tester);
+    expect(find.byType(AdminShellPage), findsOneWidget);
+    expect(find.byType(LoginPage), findsNothing);
   });
 
   testWidgets('an ended session returns to the login page', (tester) async {

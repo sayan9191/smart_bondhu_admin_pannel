@@ -65,7 +65,9 @@ class _BootstrapAppState extends State<_BootstrapApp> {
     await AppConfig.init().timeout(const Duration(seconds: 5));
     await _session.restore();
     final api = _api = AdminApi(ApiClient(_session));
-    if (!_session.isLoggedIn && !await api.serverHasLogin().timeout(const Duration(seconds: 20), onTimeout: () => true)) {
+    // The login page keeps checking when this one gets no answer in time.
+    if (!_session.isLoggedIn &&
+        !await api.serverHasLogin().timeout(const Duration(seconds: 8), onTimeout: () => true)) {
       _session.allowWithoutLogin();
     }
   }
@@ -96,7 +98,7 @@ class _BootstrapAppState extends State<_BootstrapApp> {
                       const Icon(Icons.error_outline, size: 48, color: Colors.red),
                       const SizedBox(height: 16),
                       const Text(
-                        'Could not connect to the backend.\nRun: ./scripts/run_dev.sh setup',
+                        'The app could not start. Check your internet connection and try again.',
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 24),
@@ -140,7 +142,7 @@ class SmartBondhuAdminApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         home: session.isLoggedIn
-            ? AdminShellPage(api: api, onLogout: session.end)
+            ? AdminShellPage(api: api, onLogout: session.token == null ? null : session.end)
             : LoginPage(api: api, session: session),
       ),
     );

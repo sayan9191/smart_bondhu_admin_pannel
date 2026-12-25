@@ -27,7 +27,10 @@ class AdminSession extends ChangeNotifier {
   }
 
   /// The server has no admin login yet, so there is nothing to log in to.
-  void allowWithoutLogin() => _serverIsOpen = true;
+  void allowWithoutLogin() {
+    _serverIsOpen = true;
+    notifyListeners();
+  }
 
   Future<void> start(String token) async {
     _token = token;

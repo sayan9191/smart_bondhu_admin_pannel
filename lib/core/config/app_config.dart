@@ -7,7 +7,7 @@ import 'package:smartbandhu_admin/core/config/api_host_resolver.dart';
 class AppConfig {
   AppConfig._();
 
-  static const String appName = 'SmartBondhu Admin';
+  static const String appName = 'Smart Bondhu Admin';
 
   static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const String _devLanIp = String.fromEnvironment('DEV_LAN_IP');

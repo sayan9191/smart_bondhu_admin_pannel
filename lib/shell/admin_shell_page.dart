@@ -8,12 +8,15 @@ import 'package:smartbandhu_admin/features/coupons/coupons_page.dart';
 import 'package:smartbandhu_admin/features/control/control_page.dart';
 import 'package:smartbandhu_admin/features/dashboard/dashboard_page.dart';
 import 'package:smartbandhu_admin/features/users/users_page.dart';
+import 'package:smartbandhu_admin/widgets/brand_logo.dart';
 
 class AdminShellPage extends StatefulWidget {
   const AdminShellPage({super.key, required this.api, required this.onLogout});
 
   final AdminApi api;
-  final VoidCallback onLogout;
+
+  /// Null when there is no login to end.
+  final VoidCallback? onLogout;
 
   @override
   State<AdminShellPage> createState() => _AdminShellPageState();
@@ -50,25 +53,11 @@ class _AdminShellPageState extends State<AdminShellPage> {
       appBar: AppBar(
         title: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.primaryDark, AppColors.primary],
-                ),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.center,
-              child: const Text(
-                'SB',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-              ),
-            ),
+            const BrandMark(size: 38),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'SmartBondhu Admin',
+                'Smart Bondhu Admin',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -77,7 +66,8 @@ class _AdminShellPageState extends State<AdminShellPage> {
           ],
         ),
         actions: [
-          IconButton(tooltip: 'Log out', onPressed: widget.onLogout, icon: const Icon(Icons.logout_rounded)),
+          if (widget.onLogout != null)
+            IconButton(tooltip: 'Log out', onPressed: widget.onLogout, icon: const Icon(Icons.logout_rounded)),
         ],
       ),
       body: _pageForIndex(_index),
@@ -183,17 +173,14 @@ class _NavIcon extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              selected ? activeIcon : icon,
-              color: selected ? AppColors.primary : AppColors.textSecondary,
-            ),
+            Icon(selected ? activeIcon : icon, color: selected ? AppColors.primary : AppColors.textSecondary),
             const SizedBox(height: 3),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: MediaQuery.sizeOf(context).width < 380 ? 9 : 10,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected ? AppColors.primary : AppColors.textSecondary,
                 ),
