@@ -83,7 +83,7 @@ class _AdminShellPageState extends State<AdminShellPage> {
       body: _pageForIndex(_index),
       bottomNavigationBar: SafeArea(
         child: Container(
-          height: 56,
+          height: 62,
           decoration: const BoxDecoration(
             color: AppColors.surface,
             border: Border(top: BorderSide(color: AppColors.border)),
@@ -96,7 +96,7 @@ class _AdminShellPageState extends State<AdminShellPage> {
                 current: _index,
                 icon: Icons.dashboard_outlined,
                 activeIcon: Icons.dashboard,
-                tooltip: 'Dashboard',
+                label: 'Home',
                 onTap: () => setState(() => _index = 0),
               ),
               _NavIcon(
@@ -104,7 +104,7 @@ class _AdminShellPageState extends State<AdminShellPage> {
                 current: _index,
                 icon: Icons.category_outlined,
                 activeIcon: Icons.category,
-                tooltip: 'Catalog',
+                label: 'Catalog',
                 onTap: () => setState(() => _index = 1),
               ),
               _NavIcon(
@@ -112,7 +112,7 @@ class _AdminShellPageState extends State<AdminShellPage> {
                 current: _index,
                 icon: Icons.event_note_outlined,
                 activeIcon: Icons.event_note,
-                tooltip: 'Bookings',
+                label: 'Bookings',
                 onTap: () => setState(() => _index = 2),
               ),
               _NavIcon(
@@ -120,7 +120,7 @@ class _AdminShellPageState extends State<AdminShellPage> {
                 current: _index,
                 icon: Icons.location_on_outlined,
                 activeIcon: Icons.location_on,
-                tooltip: 'Areas & partners',
+                label: 'Areas',
                 onTap: () => setState(() => _index = 6),
               ),
               _NavIcon(
@@ -128,7 +128,7 @@ class _AdminShellPageState extends State<AdminShellPage> {
                 current: _index,
                 icon: Icons.people_outline,
                 activeIcon: Icons.people,
-                tooltip: 'Users',
+                label: 'Users',
                 onTap: () => setState(() => _index = 3),
               ),
               _NavIcon(
@@ -136,7 +136,7 @@ class _AdminShellPageState extends State<AdminShellPage> {
                 current: _index,
                 icon: Icons.tune_outlined,
                 activeIcon: Icons.tune,
-                tooltip: 'Control',
+                label: 'Settings',
                 onTap: () => setState(() => _index = 4),
               ),
               _NavIcon(
@@ -144,7 +144,7 @@ class _AdminShellPageState extends State<AdminShellPage> {
                 current: _index,
                 icon: Icons.local_offer_outlined,
                 activeIcon: Icons.local_offer,
-                tooltip: 'Coupons',
+                label: 'Offers',
                 onTap: () => setState(() => _index = 5),
               ),
             ],
@@ -161,7 +161,7 @@ class _NavIcon extends StatelessWidget {
     required this.current,
     required this.icon,
     required this.activeIcon,
-    required this.tooltip,
+    required this.label,
     required this.onTap,
   });
 
@@ -169,7 +169,7 @@ class _NavIcon extends StatelessWidget {
   final int current;
   final IconData icon;
   final IconData activeIcon;
-  final String tooltip;
+  final String label;
   final VoidCallback onTap;
 
   @override
@@ -177,18 +177,29 @@ class _NavIcon extends StatelessWidget {
     final selected = index == current;
     // Shares the width so all seven icons fit on small phones.
     return Expanded(
-      child: Tooltip(
-        message: tooltip,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox(
-            height: 48,
-            child: Icon(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
               selected ? activeIcon : icon,
               color: selected ? AppColors.primary : AppColors.textSecondary,
             ),
-          ),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? AppColors.primary : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

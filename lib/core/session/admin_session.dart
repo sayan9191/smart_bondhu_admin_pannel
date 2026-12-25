@@ -10,9 +10,10 @@ class AdminSession extends ChangeNotifier {
   static const _key = 'admin_token';
   final FlutterSecureStorage _storage;
   String? _token;
+  bool _serverIsOpen = false;
 
   String? get token => _token;
-  bool get isLoggedIn => _token != null;
+  bool get isLoggedIn => _token != null || _serverIsOpen;
 
   /// Never throws or hangs: an unreadable session only means logging in again.
   Future<void> restore() async {
@@ -25,6 +26,9 @@ class AdminSession extends ChangeNotifier {
     }
   }
 
+  /// The server has no admin login yet, so there is nothing to log in to.
+  void allowWithoutLogin() => _serverIsOpen = true;
+
   Future<void> start(String token) async {
     _token = token;
     await _quietly(() => _storage.write(key: _key, value: token));
@@ -33,8 +37,9 @@ class AdminSession extends ChangeNotifier {
 
   /// Logged out, or the server no longer accepts the session.
   Future<void> end() async {
-    if (_token == null) return;
+    if (!isLoggedIn) return;
     _token = null;
+    _serverIsOpen = false;
     notifyListeners();
     await _quietly(() => _storage.delete(key: _key));
   }

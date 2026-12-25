@@ -11,6 +11,7 @@ import 'package:smartbandhu_admin/main.dart';
 /// Accepts password "right" and the session "good"; refuses everything else.
 class _FakeServer extends Interceptor {
   String accepted = 'good';
+  bool hasLogin = true;
   final seen = <String?>[];
 
   @override
@@ -26,6 +27,7 @@ class _FakeServer extends Interceptor {
     }
 
     if (options.path == '/auth/admin/login') {
+      if (!hasLogin) return answer(404, <String, dynamic>{'message': 'Not Found'});
       return (options.data as Map)['password'] == 'right'
           ? answer(200, <String, dynamic>{'access_token': 'good'})
           : answer(401, <String, dynamic>{'message': 'Wrong email or password'});
@@ -98,6 +100,19 @@ void main() {
     await settle(tester);
     expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
     expect(saved, isEmpty);
+  });
+
+  testWidgets('a server without admin login opens directly, and asks for login once it has one', (tester) async {
+    start(tester);
+    server.hasLogin = false;
+    expect(await tester.runAsync(api.serverHasLogin), isFalse);
+    session.allowWithoutLogin();
+    await tester.pumpWidget(SmartBondhuAdminApp(api: api, session: session));
+    await tester.pump();
+    expect(find.byTooltip('Log out'), findsOneWidget);
+    // The fake server refuses requests without a session, as the new one does.
+    await settle(tester);
+    expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
   });
 
   testWidgets('an ended session returns to the login page', (tester) async {

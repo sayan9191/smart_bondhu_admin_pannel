@@ -41,9 +41,9 @@ class _SessionInterceptor extends Interceptor {
   void onError(DioException err, ErrorInterceptorHandler handler) {
     // Only when the refused session is still the current one: a late answer
     // must not end a login made after it.
-    if (err.response?.statusCode == 401 &&
-        _session.token != null &&
-        err.requestOptions.headers['Authorization'] == 'Bearer ${_session.token}') {
+    final sent = err.requestOptions.headers['Authorization'];
+    final current = _session.token == null ? null : 'Bearer ${_session.token}';
+    if (err.response?.statusCode == 401 && _session.isLoggedIn && sent == current) {
       _session.end();
     }
     handler.next(err);

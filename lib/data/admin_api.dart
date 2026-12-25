@@ -8,6 +8,16 @@ class AdminApi {
 
   final ApiClient _client;
 
+  /// False for a server from before admin login, which needs no session.
+  Future<bool> serverHasLogin() async {
+    try {
+      await _client.dio.post<dynamic>('/auth/admin/login', data: const <String, dynamic>{});
+    } on DioException catch (e) {
+      return e.response?.statusCode != 404;
+    }
+    return true;
+  }
+
   /// Returns the session token.
   Future<String> login(String email, String password) async {
     final response = await _client.dio.post<Map<String, dynamic>>(
@@ -365,56 +375,44 @@ class AdminApi {
     await _client.dio.post('/admin/bookings/$bookingId/assign', data: {'vendor_id': partnerId});
   }
 
-  // ---------------- Coupons ----------------
-  Future<List<Map<String, dynamic>>> getCoupons() async {
+  // ---------------- Offers & rewards ----------------
+  Future<List<Offer>> getOffers() async {
     final response = await _client.dio.get<List<dynamic>>('/admin/coupons');
-    return (response.data ?? [])
-        .map((e) => (e as Map).cast<String, dynamic>())
-        .toList();
+    return (response.data ?? []).map((e) => Offer.fromJson((e as Map).cast<String, dynamic>())).toList();
   }
 
-  Future<void> createCoupon({
+  /// Sends every field, so clearing an optional one really removes it.
+  Future<void> saveOffer({
+    String? id,
     required String code,
-    required String couponType,
+    required bool isPercent,
     required double value,
-    double? minOrderAmount,
+    double? minOrder,
     double? maxDiscount,
-    String? description,
-    bool isActive = true,
+    String description = '',
+    required bool isActive,
   }) async {
-    await _client.dio.post('/admin/coupons', data: {
+    final data = {
       'code': code,
-      'coupon_type': couponType,
+      'coupon_type': isPercent ? 'percentage' : 'fixed',
       'value': value,
-      if (minOrderAmount != null) 'min_order_amount': minOrderAmount,
-      if (maxDiscount != null) 'max_discount': maxDiscount,
-      if (description != null && description.isNotEmpty) 'description': description,
+      'min_order_amount': minOrder,
+      'max_discount': maxDiscount,
+      'description': description.isEmpty ? null : description,
       'is_active': isActive,
-    });
+    };
+    id == null
+        ? await _client.dio.post<dynamic>('/admin/coupons', data: data)
+        : await _client.dio.patch<dynamic>('/admin/coupons/$id', data: data);
   }
 
-  Future<void> updateCoupon(
-    String id, {
-    String? code,
-    String? couponType,
-    double? value,
-    double? minOrderAmount,
-    double? maxDiscount,
-    String? description,
-    bool? isActive,
-  }) async {
-    await _client.dio.patch('/admin/coupons/$id', data: {
-      if (code != null && code.isNotEmpty) 'code': code,
-      if (couponType != null) 'coupon_type': couponType,
-      if (value != null) 'value': value,
-      if (minOrderAmount != null) 'min_order_amount': minOrderAmount,
-      if (maxDiscount != null) 'max_discount': maxDiscount,
-      if (description != null) 'description': description,
-      if (isActive != null) 'is_active': isActive,
-    });
-  }
+  Future<void> setOfferActive(String id, bool active) =>
+      _client.dio.patch<dynamic>('/admin/coupons/$id', data: {'is_active': active});
 
-  Future<void> deleteCoupon(String id) async {
-    await _client.dio.delete('/admin/coupons/$id');
-  }
+  Future<void> deleteOffer(String id) => _client.dio.delete<dynamic>('/admin/coupons/$id');
+
+  Future<void> saveRewards(List<Reward> rewards) => _client.dio.patch<dynamic>(
+        '/admin/settings',
+        data: {'rewards': [for (final r in rewards) r.toJson()]},
+      );
 }

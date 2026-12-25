@@ -202,6 +202,50 @@ class AdminBooking {
   }
 }
 
+/// A discount code.
+class Offer {
+  Offer.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        code = j['code'] as String,
+        isPercent = (j['coupon_type'] as String? ?? '').startsWith('percent'),
+        value = _amount(j['value']) ?? 0,
+        minOrder = _amount(j['min_order_amount']),
+        maxDiscount = _amount(j['max_discount']),
+        isActive = j['is_active'] as bool? ?? true,
+        description = j['description'] as String?;
+
+  final String id;
+  final String code;
+  final bool isPercent;
+  final double value;
+  final double? minOrder;
+  final double? maxDiscount;
+  final bool isActive;
+  final String? description;
+
+  String get discountText => isPercent
+      ? '${_short(value)}% off${maxDiscount == null ? '' : ', up to ₹${_short(maxDiscount!)}'}'
+      : '₹${_short(value)} off';
+  String get minimumText => minOrder == null ? 'No minimum order' : 'Orders from ₹${_short(minOrder!)}';
+
+  static double? _amount(dynamic v) => v == null ? null : double.tryParse(v.toString());
+  static String _short(double n) => n.toStringAsFixed(n == n.roundToDouble() ? 0 : 2);
+}
+
+/// A text card in the Rewards section of the customer app.
+class Reward {
+  const Reward({required this.title, this.detail = ''});
+
+  Reward.fromJson(Map<String, dynamic> j)
+      : title = j['title'] as String? ?? '',
+        detail = j['detail'] as String? ?? '';
+
+  final String title;
+  final String detail;
+
+  Map<String, dynamic> toJson() => {'title': title, 'detail': detail};
+}
+
 class AppSettings {
   const AppSettings({
     required this.maintenanceMode,
@@ -213,6 +257,7 @@ class AppSettings {
     required this.minIosVersion,
     required this.androidStoreUrl,
     required this.iosStoreUrl,
+    this.rewards,
   });
 
   final bool maintenanceMode;
@@ -225,6 +270,9 @@ class AppSettings {
   final String androidStoreUrl;
   final String iosStoreUrl;
 
+  /// Null when the server is too old to store rewards.
+  final List<Reward>? rewards;
+
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
         maintenanceMode: json['maintenance_mode'] as bool? ?? false,
         maintenanceMessage: json['maintenance_message'] as String? ?? '',
@@ -235,6 +283,9 @@ class AppSettings {
         minIosVersion: json['min_ios_version'] as String? ?? '1.0.0',
         androidStoreUrl: json['android_store_url'] as String? ?? '',
         iosStoreUrl: json['ios_store_url'] as String? ?? '',
+        rewards: (json['rewards'] as List<dynamic>?)
+            ?.map((e) => Reward.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
       );
 
   AppSettings copyWith({
@@ -256,6 +307,7 @@ class AppSettings {
         minIosVersion: minIosVersion ?? this.minIosVersion,
         androidStoreUrl: androidStoreUrl,
         iosStoreUrl: iosStoreUrl,
+        rewards: rewards,
       );
 
   Map<String, dynamic> toUpdateJson() => {

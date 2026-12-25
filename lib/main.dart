@@ -64,7 +64,10 @@ class _BootstrapAppState extends State<_BootstrapApp> {
   Future<void> _bootstrap() async {
     await AppConfig.init().timeout(const Duration(seconds: 5));
     await _session.restore();
-    _api = AdminApi(ApiClient(_session));
+    final api = _api = AdminApi(ApiClient(_session));
+    if (!_session.isLoggedIn && !await api.serverHasLogin().timeout(const Duration(seconds: 20), onTimeout: () => true)) {
+      _session.allowWithoutLogin();
+    }
   }
 
   @override

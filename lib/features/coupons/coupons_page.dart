@@ -1,13 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:smartbandhu_admin/core/app_error_mapper.dart';
 import 'package:smartbandhu_admin/core/theme/app_theme.dart';
 import 'package:smartbandhu_admin/data/admin_api.dart';
+import 'package:smartbandhu_admin/data/models/admin_models.dart';
+import 'package:smartbandhu_admin/features/coupons/offer_form_page.dart';
 import 'package:smartbandhu_admin/widgets/maintenance_view.dart';
 
-/// Admin screen to manage discount coupons. These are stored on the backend
-/// and shown in the customer app's Offers screen, so changing them here needs
-/// no app rebuild.
+/// Offers (discount codes) and rewards, as customers see them in the app's
+/// Offers tab. Changes show there without a new app build.
 class CouponsPage extends StatefulWidget {
   const CouponsPage({super.key, required this.api});
 
@@ -17,323 +20,291 @@ class CouponsPage extends StatefulWidget {
   State<CouponsPage> createState() => _CouponsPageState();
 }
 
-class _Coupon {
-  _Coupon(Map<String, dynamic> j)
-      : id = (j['id'] ?? '').toString(),
-        code = (j['code'] ?? '').toString(),
-        type = (j['coupon_type'] ?? 'fixed').toString(),
-        value = _d(j['value']),
-        minOrder = j['min_order_amount'] == null ? null : _d(j['min_order_amount']),
-        isActive = (j['is_active'] as bool?) ?? true,
-        description = j['description'] as String?;
-
-  final String id;
-  final String code;
-  final String type;
-  final double value;
-  final double? minOrder;
-  final bool isActive;
-  final String? description;
-
-  bool get isPercent => type.toLowerCase().startsWith('percent') || type == '%';
-
-  static double _d(dynamic v) => v == null ? 0 : double.tryParse(v.toString()) ?? 0;
-}
-
 class _CouponsPageState extends State<CouponsPage> {
-  List<_Coupon> _coupons = [];
+  List<Offer> _offers = [];
+
+  /// Null when the server cannot store rewards yet.
+  List<Reward>? _rewards;
   bool _loading = true;
+  bool _busy = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _load();
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
     try {
-      final rows = await widget.api.getCoupons();
+      final (offers, settings) = await (widget.api.getOffers(), widget.api.getAppSettings()).wait;
       if (!mounted) return;
       setState(() {
-        _coupons = rows.map((e) => _Coupon(e)).toList();
+        _offers = offers;
+        _rewards = settings.rewards;
+        _error = null;
         _loading = false;
       });
+    } on ParallelWaitError catch (e) {
+      final errors = e.errors as (AsyncError?, AsyncError?);
+      _failed((errors.$1 ?? errors.$2)!.error);
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = AppErrorMapper.message(e);
-        _loading = false;
-      });
+      _failed(e);
     }
   }
 
-  // Refresh without blanking the screen; ignore transient failures.
-  Future<void> _refresh() async {
-    try {
-      final rows = await widget.api.getCoupons();
-      if (!mounted) return;
-      setState(() => _coupons = rows.map((e) => _Coupon(e)).toList());
-    } catch (_) {
-      // Keep the data already on screen (e.g. on a cold start).
-    }
-  }
-
-  void _toast(String msg) {
+  void _failed(Object error) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    final message = AppErrorMapper.message(error);
+    if (_offers.isNotEmpty) _toast(message);
+    setState(() {
+      _error = _offers.isEmpty ? message : null;
+      _loading = false;
+    });
   }
 
-  Future<void> _editDialog({_Coupon? existing}) async {
-    final codeController = TextEditingController(text: existing?.code ?? '');
-    final valueController =
-        TextEditingController(text: existing != null ? existing.value.toStringAsFixed(0) : '');
-    final minController = TextEditingController(
-        text: existing?.minOrder != null ? existing!.minOrder!.toStringAsFixed(0) : '');
-    String type = existing != null && existing.isPercent ? 'percentage' : 'fixed';
-    bool active = existing?.isActive ?? true;
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: Text(existing == null ? 'Add coupon' : 'Edit coupon'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: codeController,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(labelText: 'Coupon code (e.g. SAVE50)'),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: type,
-                  decoration: const InputDecoration(labelText: 'Discount type'),
-                  items: const [
-                    DropdownMenuItem(value: 'fixed', child: Text('Flat Rs off')),
-                    DropdownMenuItem(value: 'percentage', child: Text('Percentage %')),
-                  ],
-                  onChanged: (v) => setLocal(() => type = v ?? 'fixed'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: valueController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: type == 'percentage' ? 'Discount percent' : 'Discount amount (Rs)',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: minController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Minimum order amount (Rs)'),
-                ),
-                const SizedBox(height: 4),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Active (shown in app)'),
-                  value: active,
-                  onChanged: (v) => setLocal(() => active = v),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
-          ],
+  /// Runs one change, then shows the server's current list.
+  Future<void> _change(Future<void> Function() action, String done) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+      _toast(done);
+      await _load();
+    } catch (e) {
+      _toast(AppErrorMapper.message(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openOffer([Offer? offer]) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => OfferFormPage(api: widget.api, offer: offer)),
+    );
+    if (saved != true) return;
+    _toast('Offer saved');
+    await _load();
+  }
+
+  Future<void> _openReward([int? index]) async {
+    final rewards = [..._rewards!];
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => RewardFormPage(
+          reward: index == null ? null : rewards[index],
+          onSave: (reward) {
+            index == null ? rewards.add(reward) : rewards[index] = reward;
+            return widget.api.saveRewards(rewards);
+          },
         ),
       ),
     );
-
-    if (saved != true || !mounted) return;
-    final code = codeController.text.trim().toUpperCase();
-    final value = double.tryParse(valueController.text.trim()) ?? 0;
-    final minOrder = minController.text.trim().isEmpty ? null : double.tryParse(minController.text.trim());
-    if (code.isEmpty || value <= 0) {
-      _toast('Enter a code and a discount value');
-      return;
-    }
-    try {
-      if (existing == null) {
-        await widget.api.createCoupon(
-          code: code,
-          couponType: type,
-          value: value,
-          minOrderAmount: minOrder,
-          isActive: active,
-        );
-      } else {
-        await widget.api.updateCoupon(
-          existing.id,
-          code: code,
-          couponType: type,
-          value: value,
-          minOrderAmount: minOrder,
-          isActive: active,
-        );
-      }
-      await _refresh();
-    } catch (e) {
-      _toast(AppErrorMapper.message(e));
-    }
+    if (saved != true) return;
+    _toast('Reward saved');
+    await _load();
   }
 
-  Future<void> _delete(_Coupon c) async {
-    final ok = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text('Delete ${c.code}?'),
-            content: const Text('This cannot be undone.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Colors.red),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Delete'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (!ok || !mounted) return;
-    try {
-      await widget.api.deleteCoupon(c.id);
-      await _refresh();
-    } catch (e) {
-      _toast(AppErrorMapper.message(e));
-    }
-  }
-
-  Future<void> _toggleActive(_Coupon c) async {
-    try {
-      await widget.api.updateCoupon(c.id, isActive: !c.isActive);
-      await _refresh();
-    } catch (e) {
-      _toast(AppErrorMapper.message(e));
-    }
-  }
+  Future<bool> _confirmDelete(String name) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Delete $name?'),
+          content: const Text('Customers will no longer see it. This cannot be undone.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
-    }
-    if (_error != null) {
-      return MaintenanceView(message: _error, onRetry: _load);
-    }
+    if (_loading) return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+    if (_error != null) return MaintenanceView(message: _error, onRetry: _load);
 
-    final itemCount = _coupons.isEmpty ? 2 : _coupons.length + 1;
-
+    final text = Theme.of(context).textTheme;
+    final rewards = _rewards;
     return RefreshIndicator(
-      onRefresh: _refresh,
+      onRefresh: _load,
       color: AppColors.primary,
-      child: ListView.builder(
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
-        itemCount: itemCount,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Coupons',
-                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-                        Text(
-                          '${_coupons.length} coupons - shown in the customer app',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => _editDialog(),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add'),
-                  ),
-                ],
-              ),
-            );
-          }
-          if (_coupons.isEmpty) {
-            return const Card(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('No coupons yet. Tap "Add" to create one.'),
-              ),
-            );
-          }
-          return _couponCard(_coupons[index - 1]);
-        },
+        children: [
+          Text('Offers & rewards', style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(
+            'Shown on the home screen and in the Offers tab of the customer app.',
+            style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 20),
+          _Heading(title: 'Offers', button: 'Add offer', onAdd: _busy ? null : _openOffer),
+          if (_offers.isEmpty) const _Empty('No offers yet. Tap "Add offer" to create one.'),
+          for (final offer in _offers) _offerCard(offer),
+          const SizedBox(height: 20),
+          _Heading(title: 'Rewards', button: 'Add reward', onAdd: _busy || rewards == null ? null : _openReward),
+          if (rewards == null)
+            const _Empty('Rewards can be added after the new server is live.')
+          else if (rewards.isEmpty)
+            const _Empty('No rewards yet. Customers do not see a Rewards section until you add one.'),
+          for (final (i, reward) in (rewards ?? const <Reward>[]).indexed) _rewardCard(i, reward),
+        ],
       ),
     );
   }
 
-  Widget _couponCard(_Coupon c) {
-    final discount = c.isPercent ? '${c.value.toStringAsFixed(0)}% off' : 'Flat Rs ${c.value.toStringAsFixed(0)} off';
-    final min = c.minOrder == null ? 'No minimum' : 'Min order Rs ${c.minOrder!.toStringAsFixed(0)}';
+  Widget _offerCard(Offer offer) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: Icon(Icons.local_offer, color: c.isActive ? AppColors.primary : AppColors.textSecondary),
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(c.code,
-                  style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.5),
-                  overflow: TextOverflow.ellipsis),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            onTap: _busy ? null : () => _openOffer(offer),
+            leading: Icon(Icons.local_offer, color: offer.isActive ? AppColors.primary : AppColors.textSecondary),
+            title: Text(offer.code, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text([offer.discountText, offer.minimumText, if (offer.description != null) offer.description!].join('\n')),
+            trailing: Switch(
+              value: offer.isActive,
+              onChanged: _busy
+                  ? null
+                  : (on) => _change(
+                        () => widget.api.setOfferActive(offer.id, on),
+                        on ? '${offer.code} is now shown to customers' : '${offer.code} is now hidden',
+                      ),
             ),
-            const SizedBox(width: 8),
-            if (!c.isActive)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: const Text('Inactive', style: TextStyle(fontSize: 10)),
+          ),
+          const Divider(height: 1),
+          Row(
+            children: [
+              _CardButton(icon: Icons.edit_outlined, label: 'Edit', onTap: _busy ? null : () => _openOffer(offer)),
+              _CardButton(
+                icon: Icons.copy_outlined,
+                label: 'Copy code',
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: offer.code));
+                  _toast('${offer.code} copied');
+                },
               ),
-          ],
-        ),
-        subtitle: Text('$discount - $min', maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: PopupMenuButton<String>(
-          tooltip: 'Coupon options',
-          onSelected: (v) {
-            if (v == 'edit') {
-              _editDialog(existing: c);
-            } else if (v == 'copy') {
-              Clipboard.setData(ClipboardData(text: c.code));
-              _toast('${c.code} copied');
-            } else if (v == 'toggle') {
-              _toggleActive(c);
-            } else if (v == 'delete') {
-              _delete(c);
-            }
-          },
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: 'edit', child: Text('Edit')),
-            const PopupMenuItem(value: 'copy', child: Text('Copy code')),
-            PopupMenuItem(value: 'toggle', child: Text(c.isActive ? 'Deactivate' : 'Activate')),
-            const PopupMenuItem(value: 'delete', child: Text('Delete')),
-          ],
-        ),
+              _CardButton(
+                icon: Icons.delete_outline,
+                label: 'Delete',
+                color: Colors.red,
+                onTap: _busy
+                    ? null
+                    : () async {
+                        if (await _confirmDelete(offer.code)) {
+                          await _change(() => widget.api.deleteOffer(offer.id), '${offer.code} deleted');
+                        }
+                      },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
+
+  Widget _rewardCard(int index, Reward reward) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            onTap: _busy ? null : () => _openReward(index),
+            leading: const Icon(Icons.card_giftcard, color: AppColors.primary),
+            title: Text(reward.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: reward.detail.isEmpty ? null : Text(reward.detail),
+          ),
+          const Divider(height: 1),
+          Row(
+            children: [
+              _CardButton(icon: Icons.edit_outlined, label: 'Edit', onTap: _busy ? null : () => _openReward(index)),
+              _CardButton(
+                icon: Icons.delete_outline,
+                label: 'Delete',
+                color: Colors.red,
+                onTap: _busy
+                    ? null
+                    : () async {
+                        if (await _confirmDelete(reward.title)) {
+                          final left = [..._rewards!]..removeAt(index);
+                          await _change(() => widget.api.saveRewards(left), 'Reward deleted');
+                        }
+                      },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading({required this.title, required this.button, required this.onAdd});
+
+  final String title;
+  final String button;
+  final VoidCallback? onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          ),
+          FilledButton.icon(onPressed: onAdd, icon: const Icon(Icons.add, size: 18), label: Text(button)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) =>
+      Card(child: Padding(padding: const EdgeInsets.all(20), child: Text(message)));
+}
+
+class _CardButton extends StatelessWidget {
+  const _CardButton({required this.icon, required this.label, required this.onTap, this.color});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: TextButton.icon(
+          onPressed: onTap,
+          style: TextButton.styleFrom(
+            foregroundColor: color ?? AppColors.primary,
+            shape: const RoundedRectangleBorder(),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+          ),
+          icon: Icon(icon, size: 18),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      );
 }
