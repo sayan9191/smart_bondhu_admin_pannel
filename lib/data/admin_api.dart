@@ -1,6 +1,7 @@
 import 'package:smartbandhu_admin/core/network/api_client.dart';
 import 'package:dio/dio.dart';
 import 'package:smartbandhu_admin/data/models/admin_models.dart';
+import 'package:smartbandhu_admin/data/models/area_models.dart';
 
 class AdminApi {
   AdminApi(this._client);
@@ -206,6 +207,8 @@ class AdminApi {
     required int durationMinutes,
     String? description,
     String? imageUrl,
+    int maxQuantity = 1,
+    bool priceIsStarting = false,
   }) async {
     await _client.dio.post('/admin/catalog/services', data: {
       'sub_category_id': subCategoryId,
@@ -213,13 +216,32 @@ class AdminApi {
       'slug': slug,
       'base_price': basePrice,
       'duration_minutes': durationMinutes,
+      'max_quantity': maxQuantity,
+      'price_is_starting': priceIsStarting,
       if (description != null && description.isNotEmpty) 'description': description,
       if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
     });
   }
 
-  Future<void> updateCategory(String id, {String? name, String? imageUrl}) async {
+  /// Pause / resume or hide / show. [kind] is `categories`, `sub-categories`
+  /// or `services` (sub-categories can be hidden but not paused).
+  Future<void> setCatalogState(
+    String kind,
+    String id, {
+    bool? isActive,
+    bool? isPaused,
+    String? pauseMessage,
+  }) async {
+    await _client.dio.patch('/admin/catalog/$kind/$id', data: {
+      if (isActive != null) 'is_active': isActive,
+      if (isPaused != null) 'is_paused': isPaused,
+      if (pauseMessage != null) 'pause_message': pauseMessage,
+    });
+  }
+
+  Future<void> updateCategory(String id, {String? name, String? imageUrl, String? description}) async {
     await _client.dio.patch('/admin/catalog/categories/$id', data: {
+      if (description != null) 'description': description,
       if (name != null && name.isNotEmpty) 'name': name,
       if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
     });
@@ -238,12 +260,16 @@ class AdminApi {
     int? durationMinutes,
     String? description,
     String? imageUrl,
+    int? maxQuantity,
+    bool? priceIsStarting,
   }) async {
     await _client.dio.patch('/admin/catalog/services/$id', data: {
       if (name != null && name.isNotEmpty) 'name': name,
       if (basePrice != null) 'base_price': basePrice,
       if (durationMinutes != null) 'duration_minutes': durationMinutes,
-      if (description != null && description.isNotEmpty) 'description': description,
+      if (maxQuantity != null) 'max_quantity': maxQuantity,
+      if (priceIsStarting != null) 'price_is_starting': priceIsStarting,
+      if (description != null) 'description': description,
       if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
     });
   }
@@ -258,6 +284,76 @@ class AdminApi {
 
   Future<void> deleteService(String id) async {
     await _client.dio.delete('/admin/catalog/services/$id');
+  }
+
+  // ---------------- Service areas, partners, waitlist ----------------
+  Future<List<T>> _list<T>(String path, T Function(Map<String, dynamic>) parse) async {
+    final response = await _client.dio.get<List<dynamic>>(path);
+    return (response.data ?? []).map((e) => parse(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<ServiceArea>> getAreas() => _list('/admin/service-areas', ServiceArea.fromJson);
+
+  /// Creates an area, or updates it when [id] is given.
+  Future<void> saveArea(Map<String, dynamic> data, {String? id}) async {
+    if (id == null) {
+      await _client.dio.post('/admin/service-areas', data: data);
+    } else {
+      await _client.dio.patch('/admin/service-areas/$id', data: data);
+    }
+  }
+
+  Future<void> deleteArea(String id) async {
+    await _client.dio.delete('/admin/service-areas/$id');
+  }
+
+  Future<void> setPincodeActive(String areaId, String pincode, bool isActive) async {
+    await _client.dio.patch(
+      '/admin/service-areas/$areaId/pincodes/$pincode',
+      data: {'is_active': isActive},
+    );
+  }
+
+  Future<List<AreaServiceRow>> getAreaServices(String areaId) =>
+      _list('/admin/service-areas/$areaId/services', AreaServiceRow.fromJson);
+
+  Future<List<AreaServiceRow>> setAreaServices(
+    String areaId,
+    List<String> serviceIds,
+    bool isAvailable,
+  ) async {
+    final response = await _client.dio.put<List<dynamic>>(
+      '/admin/service-areas/$areaId/services',
+      data: {'service_ids': serviceIds, 'is_available': isAvailable},
+    );
+    return response.data!.map((e) => AreaServiceRow.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// Returns (customers notified in the app, website sign-ups to phone).
+  Future<(int, int)> notifyWaitlist(String areaId) async {
+    final response =
+        await _client.dio.post<Map<String, dynamic>>('/admin/service-areas/$areaId/notify-waitlist');
+    return (response.data!['notified'] as int, response.data!['call_needed'] as int);
+  }
+
+  Future<List<WaitlistEntry>> getWaitlist() => _list('/admin/waitlist', WaitlistEntry.fromJson);
+
+  Future<List<ServicePartner>> getPartners() => _list('/admin/partners', ServicePartner.fromJson);
+
+  /// Creates a partner, or updates it when [id] is given.
+  Future<void> savePartner(Map<String, dynamic> data, {String? id}) async {
+    if (id == null) {
+      await _client.dio.post('/admin/partners', data: data);
+    } else {
+      await _client.dio.patch('/admin/partners/$id', data: data);
+    }
+  }
+
+  Future<List<ServicePartner>> getPartnersForBooking(String bookingId) =>
+      _list('/admin/bookings/$bookingId/partners', ServicePartner.fromJson);
+
+  Future<void> assignPartner(String bookingId, String partnerId) async {
+    await _client.dio.post('/admin/bookings/$bookingId/assign', data: {'vendor_id': partnerId});
   }
 
   // ---------------- Coupons ----------------

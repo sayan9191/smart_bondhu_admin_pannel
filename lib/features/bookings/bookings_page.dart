@@ -81,6 +81,50 @@ class _BookingsPageState extends State<BookingsPage> {
     }
   }
 
+  Future<void> _assignPartner(AdminBooking booking) async {
+    setState(() => _updatingId = booking.id);
+    try {
+      final partners = await widget.api.getPartnersForBooking(booking.id);
+      if (!mounted) return;
+      final partnerId = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Assign partner'),
+          children: [
+            if (partners.isEmpty)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 0, 24, 16),
+                child: Text(
+                  'No partner is free for this service, PIN code and time. '
+                  'Add or switch on a partner in Areas & partners.',
+                ),
+              ),
+            for (final p in partners)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, p.id),
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.engineering_outlined),
+                  title: Text(p.name),
+                  subtitle: p.phone == null ? null : Text(p.phone!),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (partnerId == null) return;
+      await widget.api.assignPartner(booking.id, partnerId);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorMapper.message(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _updatingId = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -159,6 +203,7 @@ class _BookingsPageState extends State<BookingsPage> {
                               booking: booking,
                               updating: _updatingId == booking.id,
                               onStatusChanged: (status) => _updateStatus(booking, status),
+                              onAssign: () => _assignPartner(booking),
                             );
                           },
                         ),
@@ -202,11 +247,13 @@ class _BookingTile extends StatelessWidget {
     required this.booking,
     required this.updating,
     required this.onStatusChanged,
+    required this.onAssign,
   });
 
   final AdminBooking booking;
   final bool updating;
   final ValueChanged<String> onStatusChanged;
+  final VoidCallback onAssign;
 
   @override
   Widget build(BuildContext context) {
@@ -228,7 +275,10 @@ class _BookingTile extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(booking.serviceName, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              booking.quantity > 1 ? '${booking.serviceName} × ${booking.quantity}' : booking.serviceName,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
             const SizedBox(height: 4),
             Text(
               booking.customerName ?? booking.customerPhone ?? booking.customerEmail ?? '—',
@@ -242,11 +292,24 @@ class _BookingTile extends StatelessWidget {
             if (booking.addressSummary != null) ...[
               const SizedBox(height: 4),
               Text(
-                booking.addressSummary!,
+                [booking.addressSummary!, if (booking.postalCode != null) 'PIN ${booking.postalCode}'].join(' · '),
                 style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Icon(Icons.engineering_outlined, size: 18, color: AppColors.textSecondary),
+                const SizedBox(width: 6),
+                Expanded(child: Text(booking.vendorName ?? 'No partner assigned')),
+                if (booking.canAssignPartner)
+                  TextButton(
+                    onPressed: updating ? null : onAssign,
+                    child: Text(booking.vendorName == null ? 'Assign partner' : 'Change'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
             DropdownButtonFormField<String>(
               key: ValueKey('${booking.id}-${booking.status}'),
               initialValue: booking.status,

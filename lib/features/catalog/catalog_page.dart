@@ -92,6 +92,59 @@ class _CatalogPageState extends State<CatalogPage> {
         false;
   }
 
+  // ---------------- Pause / hide ----------------
+  Future<void> _setState(String kind, String id, {bool? isActive, bool? isPaused, String? pauseMessage}) async {
+    try {
+      await widget.api.setCatalogState(
+        kind,
+        id,
+        isActive: isActive,
+        isPaused: isPaused,
+        pauseMessage: pauseMessage,
+      );
+      await _refresh();
+    } catch (e) {
+      _toast(AppErrorMapper.message(e));
+    }
+  }
+
+  Future<void> _pause(String kind, String id, String name, String? lastMessage) async {
+    final controller = TextEditingController(text: lastMessage ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Pause booking for "$name"?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('It stays visible in the app, but nobody can book it until you resume. '
+                'Existing bookings are not changed.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              maxLength: 300,
+              decoration: const InputDecoration(
+                labelText: 'Message for customers (optional)',
+                hintText: 'e.g. Back on Monday',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Pause')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _setState(kind, id, isPaused: true, pauseMessage: controller.text.trim());
+  }
+
+  String _stateLabel({required bool isActive, bool isPaused = false}) => [
+        if (isPaused) 'PAUSED',
+        if (!isActive) 'HIDDEN',
+      ].map((s) => ' · $s').join();
+
   // ---------------- Category ----------------
   Future<void> _addCategory() async {
     final nameController = TextEditingController();
@@ -146,6 +199,7 @@ class _CatalogPageState extends State<CatalogPage> {
 
   Future<void> _editCategory(AdminCatalogCategory category) async {
     final nameController = TextEditingController(text: category.name);
+    final descController = TextEditingController(text: category.description ?? '');
     final imageController = TextEditingController();
     bool uploading = false;
     String? uploadError;
@@ -160,6 +214,8 @@ class _CatalogPageState extends State<CatalogPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Category name')),
+                const SizedBox(height: 10),
+                TextField(controller: descController, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Description shown to customers')),
                 const SizedBox(height: 14),
                 _imageField(imageController, uploading, uploadError, setLocal, (u) => uploading = u, (e) => uploadError = e),
                 const Align(
@@ -186,6 +242,7 @@ class _CatalogPageState extends State<CatalogPage> {
       await widget.api.updateCategory(
         category.id,
         name: nameController.text.trim(),
+        description: descController.text.trim(),
         imageUrl: imageController.text.trim(),
       );
       await _refresh();
@@ -290,6 +347,8 @@ class _CatalogPageState extends State<CatalogPage> {
     final priceController = TextEditingController(text: '299');
     final durationController = TextEditingController(text: '60');
     final descController = TextEditingController();
+    final quantityController = TextEditingController(text: '1');
+    bool isStarting = false;
     final imageController = TextEditingController();
     bool uploading = false;
     String? uploadError;
@@ -317,7 +376,22 @@ class _CatalogPageState extends State<CatalogPage> {
                 const SizedBox(height: 10),
                 TextField(controller: durationController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Duration (minutes)')),
                 const SizedBox(height: 10),
-                TextField(controller: descController, decoration: const InputDecoration(labelText: 'Description (optional)'), maxLines: 2),
+                TextField(controller: descController, decoration: const InputDecoration(labelText: 'Description shown to customers'), minLines: 2, maxLines: 6),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: quantityController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Most a customer can book at once',
+                    helperText: '1 = no + / - buttons. Use 10 for helpers.',
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show as "Starting" price'),
+                  value: isStarting,
+                  onChanged: (v) => setLocal(() => isStarting = v),
+                ),
                 const SizedBox(height: 14),
                 _imageField(imageController, uploading, uploadError, setLocal, (u) => uploading = u, (e) => uploadError = e),
               ],
@@ -339,6 +413,8 @@ class _CatalogPageState extends State<CatalogPage> {
         slug: slugController.text.trim(),
         basePrice: double.tryParse(priceController.text.trim()) ?? 0,
         durationMinutes: int.tryParse(durationController.text.trim()) ?? 60,
+        maxQuantity: int.tryParse(quantityController.text.trim()) ?? 1,
+        priceIsStarting: isStarting,
         description: descController.text.trim(),
         imageUrl: imageController.text.trim(),
       );
@@ -352,6 +428,9 @@ class _CatalogPageState extends State<CatalogPage> {
     final nameController = TextEditingController(text: service.name);
     final priceController = TextEditingController(text: service.basePrice.toStringAsFixed(0));
     final durationController = TextEditingController(text: service.durationMinutes.toString());
+    final descController = TextEditingController(text: service.description ?? '');
+    final quantityController = TextEditingController(text: service.maxQuantity.toString());
+    bool isStarting = service.priceIsStarting;
     final imageController = TextEditingController();
     bool uploading = false;
     String? uploadError;
@@ -370,6 +449,23 @@ class _CatalogPageState extends State<CatalogPage> {
                 TextField(controller: priceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price (INR)')),
                 const SizedBox(height: 10),
                 TextField(controller: durationController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Duration (minutes)')),
+                const SizedBox(height: 10),
+                TextField(controller: descController, decoration: const InputDecoration(labelText: 'Description shown to customers'), minLines: 2, maxLines: 6),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: quantityController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Most a customer can book at once',
+                    helperText: '1 = no + / - buttons. Use 10 for helpers.',
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show as "Starting" price'),
+                  value: isStarting,
+                  onChanged: (v) => setLocal(() => isStarting = v),
+                ),
                 const SizedBox(height: 14),
                 _imageField(imageController, uploading, uploadError, setLocal, (u) => uploading = u, (e) => uploadError = e),
               ],
@@ -390,6 +486,9 @@ class _CatalogPageState extends State<CatalogPage> {
         name: nameController.text.trim(),
         basePrice: double.tryParse(priceController.text.trim()),
         durationMinutes: int.tryParse(durationController.text.trim()),
+        description: descController.text.trim(),
+        maxQuantity: int.tryParse(quantityController.text.trim()),
+        priceIsStarting: isStarting,
         imageUrl: imageController.text.trim(),
       );
       await _refresh();
@@ -512,7 +611,8 @@ class _CatalogPageState extends State<CatalogPage> {
             }),
             title: Text(category.name, style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(
-              '${category.subCategories.length} sub-categories · $serviceCount services',
+              '${category.subCategories.length} sub-categories · $serviceCount services'
+              '${_stateLabel(isActive: category.isActive, isPaused: category.isPaused)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -527,11 +627,22 @@ class _CatalogPageState extends State<CatalogPage> {
                       _editCategory(category);
                     } else if (v == 'delete') {
                       _deleteCategory(category);
+                    } else if (v == 'pause') {
+                      _pause('categories', category.id, category.name, category.pauseMessage);
+                    } else if (v == 'resume') {
+                      _setState('categories', category.id, isPaused: false);
+                    } else if (v == 'visibility') {
+                      _setState('categories', category.id, isActive: !category.isActive);
                     }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit category')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete category')),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'edit', child: Text('Edit category')),
+                    if (category.isPaused)
+                      const PopupMenuItem(value: 'resume', child: Text('Resume booking'))
+                    else
+                      const PopupMenuItem(value: 'pause', child: Text('Pause booking')),
+                    PopupMenuItem(value: 'visibility', child: Text(category.isActive ? 'Hide from app' : 'Show in app')),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete category')),
                   ],
                 ),
               ],
@@ -587,7 +698,7 @@ class _CatalogPageState extends State<CatalogPage> {
           children: [
             ListTile(
               title: Text(sub.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('${sub.services.length} services'),
+              subtitle: Text('${sub.services.length} services${_stateLabel(isActive: sub.isActive)}'),
               trailing: PopupMenuButton<String>(
                 tooltip: 'Sub-category options',
                 onSelected: (v) {
@@ -597,12 +708,15 @@ class _CatalogPageState extends State<CatalogPage> {
                     _editSubCategory(sub);
                   } else if (v == 'delete') {
                     _deleteSubCategory(sub);
+                  } else if (v == 'visibility') {
+                    _setState('sub-categories', sub.id, isActive: !sub.isActive);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'add', child: Text('Add service')),
-                  PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'add', child: Text('Add service')),
+                  const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem(value: 'visibility', child: Text(sub.isActive ? 'Hide from app' : 'Show in app')),
+                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
               ),
             ),
@@ -625,7 +739,11 @@ class _CatalogPageState extends State<CatalogPage> {
       dense: true,
       leading: const Icon(Icons.home_repair_service_outlined, size: 20),
       title: Text(service.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${service.durationMinutes} min · ${currencyFormat.format(service.basePrice)}'),
+      subtitle: Text(
+        '${service.durationMinutes} min · ${service.priceIsStarting ? 'from ' : ''}'
+        '${currencyFormat.format(service.basePrice)}'
+        '${_stateLabel(isActive: service.isActive, isPaused: service.isPaused)}',
+      ),
       trailing: PopupMenuButton<String>(
         tooltip: 'Service options',
         onSelected: (v) {
@@ -633,11 +751,22 @@ class _CatalogPageState extends State<CatalogPage> {
             _editService(service);
           } else if (v == 'delete') {
             _deleteService(service);
+          } else if (v == 'pause') {
+            _pause('services', service.id, service.name, service.pauseMessage);
+          } else if (v == 'resume') {
+            _setState('services', service.id, isPaused: false);
+          } else if (v == 'visibility') {
+            _setState('services', service.id, isActive: !service.isActive);
           }
         },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'edit', child: Text('Edit')),
-          PopupMenuItem(value: 'delete', child: Text('Delete')),
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'edit', child: Text('Edit')),
+          if (service.isPaused)
+            const PopupMenuItem(value: 'resume', child: Text('Resume booking'))
+          else
+            const PopupMenuItem(value: 'pause', child: Text('Pause booking')),
+          PopupMenuItem(value: 'visibility', child: Text(service.isActive ? 'Hide from app' : 'Show in app')),
+          const PopupMenuItem(value: 'delete', child: Text('Delete')),
         ],
       ),
     );

@@ -160,6 +160,9 @@ class AdminBooking {
     required this.status,
     required this.totalAmount,
     required this.createdAt,
+    this.vendorName,
+    this.quantity = 1,
+    this.postalCode,
   });
 
   final String id;
@@ -173,6 +176,11 @@ class AdminBooking {
   final String status;
   final double totalAmount;
   final DateTime createdAt;
+  final String? vendorName;
+  final int quantity;
+  final String? postalCode;
+
+  bool get canAssignPartner => const {'pending', 'confirmed', 'assigned', 'in_progress'}.contains(status);
 
   factory AdminBooking.fromJson(Map<String, dynamic> json) {
     return AdminBooking(
@@ -187,6 +195,9 @@ class AdminBooking {
       status: json['status'] as String,
       totalAmount: double.parse(json['total_amount'].toString()),
       createdAt: DateTime.parse(json['created_at'] as String),
+      vendorName: json['vendor_name'] as String?,
+      quantity: json['quantity'] as int? ?? 1,
+      postalCode: json['postal_code'] as String?,
     );
   }
 }
@@ -195,6 +206,8 @@ class AppSettings {
   const AppSettings({
     required this.maintenanceMode,
     required this.maintenanceMessage,
+    this.bookingPaused = false,
+    this.bookingPausedMessage = '',
     required this.forceUpdate,
     required this.minAndroidVersion,
     required this.minIosVersion,
@@ -204,6 +217,8 @@ class AppSettings {
 
   final bool maintenanceMode;
   final String maintenanceMessage;
+  final bool bookingPaused;
+  final String bookingPausedMessage;
   final bool forceUpdate;
   final String minAndroidVersion;
   final String minIosVersion;
@@ -213,6 +228,8 @@ class AppSettings {
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
         maintenanceMode: json['maintenance_mode'] as bool? ?? false,
         maintenanceMessage: json['maintenance_message'] as String? ?? '',
+        bookingPaused: json['booking_paused'] as bool? ?? false,
+        bookingPausedMessage: json['booking_paused_message'] as String? ?? '',
         forceUpdate: json['force_update'] as bool? ?? false,
         minAndroidVersion: json['min_android_version'] as String? ?? '1.0.0',
         minIosVersion: json['min_ios_version'] as String? ?? '1.0.0',
@@ -220,7 +237,30 @@ class AppSettings {
         iosStoreUrl: json['ios_store_url'] as String? ?? '',
       );
 
+  AppSettings copyWith({
+    bool? maintenanceMode,
+    String? maintenanceMessage,
+    bool? bookingPaused,
+    String? bookingPausedMessage,
+    bool? forceUpdate,
+    String? minAndroidVersion,
+    String? minIosVersion,
+  }) =>
+      AppSettings(
+        maintenanceMode: maintenanceMode ?? this.maintenanceMode,
+        maintenanceMessage: maintenanceMessage ?? this.maintenanceMessage,
+        bookingPaused: bookingPaused ?? this.bookingPaused,
+        bookingPausedMessage: bookingPausedMessage ?? this.bookingPausedMessage,
+        forceUpdate: forceUpdate ?? this.forceUpdate,
+        minAndroidVersion: minAndroidVersion ?? this.minAndroidVersion,
+        minIosVersion: minIosVersion ?? this.minIosVersion,
+        androidStoreUrl: androidStoreUrl,
+        iosStoreUrl: iosStoreUrl,
+      );
+
   Map<String, dynamic> toUpdateJson() => {
+        'booking_paused': bookingPaused,
+        'booking_paused_message': bookingPausedMessage,
         'maintenance_mode': maintenanceMode,
         'maintenance_message': maintenanceMessage,
         'force_update': forceUpdate,
@@ -249,6 +289,11 @@ class AdminCatalogService {
     required this.basePrice,
     required this.durationMinutes,
     required this.isActive,
+    this.description,
+    this.isPaused = false,
+    this.pauseMessage,
+    this.maxQuantity = 1,
+    this.priceIsStarting = false,
   });
 
   final String id;
@@ -257,6 +302,11 @@ class AdminCatalogService {
   final double basePrice;
   final int durationMinutes;
   final bool isActive;
+  final String? description;
+  final bool isPaused;
+  final String? pauseMessage;
+  final int maxQuantity;
+  final bool priceIsStarting;
 
   factory AdminCatalogService.fromJson(Map<String, dynamic> json) => AdminCatalogService(
         id: json['id'] as String,
@@ -265,6 +315,11 @@ class AdminCatalogService {
         basePrice: double.parse(json['base_price'].toString()),
         durationMinutes: json['duration_minutes'] as int,
         isActive: json['is_active'] as bool? ?? true,
+        description: json['description'] as String?,
+        isPaused: json['is_paused'] as bool? ?? false,
+        pauseMessage: json['pause_message'] as String?,
+        maxQuantity: json['max_quantity'] as int? ?? 1,
+        priceIsStarting: json['price_is_starting'] as bool? ?? false,
       );
 }
 
@@ -275,7 +330,10 @@ class AdminCatalogSubCategory {
     required this.name,
     required this.slug,
     required this.services,
+    this.isActive = true,
   });
+
+  final bool isActive;
 
   final String id;
   final String categoryId;
@@ -288,6 +346,7 @@ class AdminCatalogSubCategory {
         categoryId: json['category_id'] as String,
         name: json['name'] as String,
         slug: json['slug'] as String,
+        isActive: json['is_active'] as bool? ?? true,
         services: (json['services'] as List<dynamic>? ?? [])
             .map((e) => AdminCatalogService.fromJson(e as Map<String, dynamic>))
             .toList(),
@@ -301,7 +360,14 @@ class AdminCatalogCategory {
     required this.slug,
     required this.isActive,
     required this.subCategories,
+    this.description,
+    this.isPaused = false,
+    this.pauseMessage,
   });
+
+  final String? description;
+  final bool isPaused;
+  final String? pauseMessage;
 
   final String id;
   final String name;
@@ -319,6 +385,9 @@ class AdminCatalogCategory {
       name: category['name'] as String,
       slug: category['slug'] as String,
       isActive: category['is_active'] as bool? ?? true,
+      description: category['description'] as String?,
+      isPaused: category['is_paused'] as bool? ?? false,
+      pauseMessage: category['pause_message'] as String?,
       subCategories: subs,
     );
   }

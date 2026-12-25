@@ -22,6 +22,7 @@ class _ControlPageState extends State<ControlPage> {
   String? _error;
 
   final _maintenanceMessageController = TextEditingController();
+  final _pausedMessageController = TextEditingController();
   final _minAndroidController = TextEditingController();
   final _minIosController = TextEditingController();
   final _notifTitleController = TextEditingController(text: 'New offer available');
@@ -40,6 +41,7 @@ class _ControlPageState extends State<ControlPage> {
   @override
   void dispose() {
     _maintenanceMessageController.dispose();
+    _pausedMessageController.dispose();
     _minAndroidController.dispose();
     _minIosController.dispose();
     _notifTitleController.dispose();
@@ -59,6 +61,7 @@ class _ControlPageState extends State<ControlPage> {
       setState(() {
         _settings = settings;
         _maintenanceMessageController.text = settings.maintenanceMessage;
+        _pausedMessageController.text = settings.bookingPausedMessage;
         _minAndroidController.text = settings.minAndroidVersion;
         _minIosController.text = settings.minIosVersion;
         _loading = false;
@@ -78,14 +81,11 @@ class _ControlPageState extends State<ControlPage> {
     setState(() => _saving = true);
     try {
       final updated = await widget.api.updateAppSettings(
-        AppSettings(
-          maintenanceMode: current.maintenanceMode,
+        current.copyWith(
           maintenanceMessage: _maintenanceMessageController.text.trim(),
-          forceUpdate: current.forceUpdate,
+          bookingPausedMessage: _pausedMessageController.text.trim(),
           minAndroidVersion: _minAndroidController.text.trim(),
           minIosVersion: _minIosController.text.trim(),
-          androidStoreUrl: current.androidStoreUrl,
-          iosStoreUrl: current.iosStoreUrl,
         ),
       );
       if (!mounted) return;
@@ -154,6 +154,35 @@ class _ControlPageState extends State<ControlPage> {
           ),
           const SizedBox(height: 20),
           _SectionCard(
+            title: 'Stop all booking',
+            icon: Icons.pause_circle_outline,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Booking closed everywhere'),
+                subtitle: const Text(
+                  'Customers can still open the app but cannot book. '
+                  'To stop one service only, use Catalog > ⋮ > Pause booking.',
+                ),
+                value: settings.bookingPaused,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _settings = settings.copyWith(bookingPaused: value)),
+              ),
+              TextField(
+                controller: _pausedMessageController,
+                maxLines: 2,
+                maxLength: 300,
+                decoration: const InputDecoration(
+                  labelText: 'Message customers see',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _SectionCard(
             title: 'Maintenance mode',
             icon: Icons.home_repair_service_outlined,
             children: [
@@ -165,15 +194,7 @@ class _ControlPageState extends State<ControlPage> {
                 onChanged: _saving
                     ? null
                     : (value) => setState(
-                          () => _settings = AppSettings(
-                            maintenanceMode: value,
-                            maintenanceMessage: settings.maintenanceMessage,
-                            forceUpdate: settings.forceUpdate,
-                            minAndroidVersion: settings.minAndroidVersion,
-                            minIosVersion: settings.minIosVersion,
-                            androidStoreUrl: settings.androidStoreUrl,
-                            iosStoreUrl: settings.iosStoreUrl,
-                          ),
+                          () => _settings = settings.copyWith(maintenanceMode: value),
                         ),
               ),
               TextField(
@@ -200,15 +221,7 @@ class _ControlPageState extends State<ControlPage> {
                 onChanged: _saving
                     ? null
                     : (value) => setState(
-                          () => _settings = AppSettings(
-                            maintenanceMode: settings.maintenanceMode,
-                            maintenanceMessage: settings.maintenanceMessage,
-                            forceUpdate: value,
-                            minAndroidVersion: settings.minAndroidVersion,
-                            minIosVersion: settings.minIosVersion,
-                            androidStoreUrl: settings.androidStoreUrl,
-                            iosStoreUrl: settings.iosStoreUrl,
-                          ),
+                          () => _settings = settings.copyWith(forceUpdate: value),
                         ),
               ),
               Row(

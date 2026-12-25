@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:smartbandhu_admin/core/theme/app_theme.dart';
 import 'package:smartbandhu_admin/data/admin_api.dart';
+import 'package:smartbandhu_admin/features/areas/areas_page.dart';
 import 'package:smartbandhu_admin/features/bookings/bookings_page.dart';
 import 'package:smartbandhu_admin/features/catalog/catalog_page.dart';
 import 'package:smartbandhu_admin/features/coupons/coupons_page.dart';
@@ -34,6 +35,8 @@ class _AdminShellPageState extends State<AdminShellPage> {
           return UsersPage(key: const PageStorageKey('users'), api: widget.api);
         case 4:
           return ControlPage(key: const PageStorageKey('control'), api: widget.api);
+        case 6:
+          return AreasPage(key: const PageStorageKey('areas'), api: widget.api);
         default:
           return CouponsPage(key: const PageStorageKey('coupons'), api: widget.api);
       }
@@ -109,6 +112,14 @@ class _AdminShellPageState extends State<AdminShellPage> {
                 onTap: () => setState(() => _index = 2),
               ),
               _NavIcon(
+                index: 6,
+                current: _index,
+                icon: Icons.location_on_outlined,
+                activeIcon: Icons.location_on,
+                tooltip: 'Areas & partners',
+                onTap: () => setState(() => _index = 6),
+              ),
+              _NavIcon(
                 index: 3,
                 current: _index,
                 icon: Icons.people_outline,
@@ -160,17 +171,19 @@ class _NavIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = index == current;
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          width: 56,
-          height: 48,
-          child: Icon(
-            selected ? activeIcon : icon,
-            color: selected ? AppColors.primary : AppColors.textSecondary,
+    // Shares the width so all seven icons fit on small phones.
+    return Expanded(
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: 48,
+            child: Icon(
+              selected ? activeIcon : icon,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
+            ),
           ),
         ),
       ),
