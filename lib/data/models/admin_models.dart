@@ -268,7 +268,30 @@ class AppSettings {
     required this.androidStoreUrl,
     required this.iosStoreUrl,
     this.rewards,
+    this.latestAndroidVersion = '1.0.0',
+    this.reminderEnabled = true,
+    this.reminderAfterHours = 3,
+    this.pushReady = false,
   });
+
+  /// Newest version in the Play Store; older apps offer an update.
+  final String latestAndroidVersion;
+  final bool reminderEnabled;
+  final int reminderAfterHours;
+
+  /// False while the server cannot reach phones.
+  final bool pushReady;
+
+  /// Whether customers must have the newest version.
+  bool get mustUpdate => latestAndroidVersion != '1.0.0' && minAndroidVersion == latestAndroidVersion;
+
+  /// The oldest version that keeps working after [latest] is saved.
+  String minVersionFor(String latest, {required bool must}) {
+    if (must) return latest;
+    // Switching it off for the same version takes the lock away again;
+    // an optional newer version keeps the earlier limit.
+    return latest == latestAndroidVersion && mustUpdate ? '1.0.0' : minAndroidVersion;
+  }
 
   final bool maintenanceMode;
   final String maintenanceMessage;
@@ -296,6 +319,10 @@ class AppSettings {
         minIosVersion: json['min_ios_version'] as String? ?? '1.0.0',
         androidStoreUrl: json['android_store_url'] as String? ?? '',
         iosStoreUrl: json['ios_store_url'] as String? ?? '',
+        latestAndroidVersion: json['latest_android_version'] as String? ?? '1.0.0',
+        reminderEnabled: json['reminder_enabled'] as bool? ?? true,
+        reminderAfterHours: (json['reminder_after_hours'] as num?)?.toInt() ?? 3,
+        pushReady: json['push_ready'] as bool? ?? false,
         rewards: (json['rewards'] as List<dynamic>?)
             ?.map((e) => Reward.fromJson((e as Map).cast<String, dynamic>()))
             .toList(),
@@ -306,9 +333,10 @@ class AppSettings {
     String? maintenanceMessage,
     bool? bookingPaused,
     String? bookingPausedMessage,
-    bool? forceUpdate,
+    String? latestAndroidVersion,
     String? minAndroidVersion,
-    String? minIosVersion,
+    bool? reminderEnabled,
+    int? reminderAfterHours,
   }) =>
       AppSettings(
         maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -316,9 +344,13 @@ class AppSettings {
         canPauseBooking: canPauseBooking,
         bookingPaused: bookingPaused ?? this.bookingPaused,
         bookingPausedMessage: bookingPausedMessage ?? this.bookingPausedMessage,
-        forceUpdate: forceUpdate ?? this.forceUpdate,
+        forceUpdate: forceUpdate,
+        latestAndroidVersion: latestAndroidVersion ?? this.latestAndroidVersion,
+        reminderEnabled: reminderEnabled ?? this.reminderEnabled,
+        reminderAfterHours: reminderAfterHours ?? this.reminderAfterHours,
+        pushReady: pushReady,
         minAndroidVersion: minAndroidVersion ?? this.minAndroidVersion,
-        minIosVersion: minIosVersion ?? this.minIosVersion,
+        minIosVersion: minIosVersion,
         androidStoreUrl: androidStoreUrl,
         iosStoreUrl: iosStoreUrl,
         rewards: rewards,
@@ -329,21 +361,26 @@ class AppSettings {
         'booking_paused_message': bookingPausedMessage,
         'maintenance_mode': maintenanceMode,
         'maintenance_message': maintenanceMessage,
-        'force_update': forceUpdate,
+        // Apps up to 1.2.0 lock everybody out while this is on; the versions do the work.
+        'force_update': false,
+        'latest_android_version': latestAndroidVersion,
         'min_android_version': minAndroidVersion,
-        'min_ios_version': minIosVersion,
+        'reminder_enabled': reminderEnabled,
+        'reminder_after_hours': reminderAfterHours,
       };
 }
 
 class BroadcastResult {
-  const BroadcastResult({required this.message, required this.recipients});
+  const BroadcastResult({required this.recipients, required this.delivered});
 
-  final String message;
   final int recipients;
 
+  /// Phones that got it.
+  final int delivered;
+
   factory BroadcastResult.fromJson(Map<String, dynamic> json) => BroadcastResult(
-        message: json['message'] as String? ?? 'Sent',
         recipients: json['recipients'] as int? ?? 0,
+        delivered: json['delivered'] as int? ?? 0,
       );
 }
 

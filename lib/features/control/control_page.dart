@@ -3,6 +3,7 @@ import 'package:smartbandhu_admin/core/app_error_mapper.dart';
 import 'package:smartbandhu_admin/core/theme/app_theme.dart';
 import 'package:smartbandhu_admin/data/admin_api.dart';
 import 'package:smartbandhu_admin/data/models/admin_models.dart';
+import 'package:smartbandhu_admin/features/control/notify_page.dart';
 import 'package:smartbandhu_admin/widgets/maintenance_view.dart';
 
 class ControlPage extends StatefulWidget {
@@ -18,19 +19,12 @@ class _ControlPageState extends State<ControlPage> {
   AppSettings? _settings;
   bool _loading = true;
   bool _saving = false;
-  bool _sending = false;
+  bool _mustUpdate = false;
   String? _error;
 
   final _maintenanceMessageController = TextEditingController();
   final _pausedMessageController = TextEditingController();
-  final _minAndroidController = TextEditingController();
-  final _minIosController = TextEditingController();
-  final _notifTitleController = TextEditingController(text: 'New offer available');
-  final _notifBodyController = TextEditingController(
-    text: 'Tap to view the latest offers on Smart Bondhu.',
-  );
-  final _notifCodeController = TextEditingController();
-  String _notifScreen = 'offers';
+  final _latestVersionController = TextEditingController();
 
   @override
   void initState() {
@@ -42,11 +36,7 @@ class _ControlPageState extends State<ControlPage> {
   void dispose() {
     _maintenanceMessageController.dispose();
     _pausedMessageController.dispose();
-    _minAndroidController.dispose();
-    _minIosController.dispose();
-    _notifTitleController.dispose();
-    _notifBodyController.dispose();
-    _notifCodeController.dispose();
+    _latestVersionController.dispose();
     super.dispose();
   }
 
@@ -62,8 +52,7 @@ class _ControlPageState extends State<ControlPage> {
         _settings = settings;
         _maintenanceMessageController.text = settings.maintenanceMessage;
         _pausedMessageController.text = settings.bookingPausedMessage;
-        _minAndroidController.text = settings.minAndroidVersion;
-        _minIosController.text = settings.minIosVersion;
+        _showUpdate(settings);
         _loading = false;
       });
     } catch (e) {
@@ -75,54 +64,58 @@ class _ControlPageState extends State<ControlPage> {
     }
   }
 
+  void _showUpdate(AppSettings settings) {
+    _latestVersionController.text = settings.latestAndroidVersion;
+    _mustUpdate = settings.mustUpdate;
+  }
+
+  void _say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<bool> _confirmLock(String version) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Is $version in the Play Store?'),
+          content: Text(
+            'Customers with an older app cannot use it until they update to $version. '
+            'If that version is not in the Play Store yet, they are locked out.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Yes, it is there')),
+          ],
+        ),
+      ) ??
+      false;
+
   Future<void> _saveSettings() async {
     final current = _settings;
     if (current == null) return;
+    final latest = _latestVersionController.text.trim();
+    if (!RegExp(r'^\d+(\.\d+){1,3}$').hasMatch(latest)) return _say('Write the version like 1.3.0');
+    final min = current.minVersionFor(latest, must: _mustUpdate);
+    if (_mustUpdate && min != current.minAndroidVersion && !await _confirmLock(latest)) return;
+    if (!mounted) return;
     setState(() => _saving = true);
     try {
       final updated = await widget.api.updateAppSettings(
         current.copyWith(
           maintenanceMessage: _maintenanceMessageController.text.trim(),
           bookingPausedMessage: _pausedMessageController.text.trim(),
-          minAndroidVersion: _minAndroidController.text.trim(),
-          minIosVersion: _minIosController.text.trim(),
+          latestAndroidVersion: latest,
+          minAndroidVersion: min,
         ),
       );
       if (!mounted) return;
-      setState(() => _settings = updated);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('App settings saved')),
-      );
+      setState(() {
+        _settings = updated;
+        _showUpdate(updated);
+      });
+      _say('App settings saved');
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.message(e))),
-      );
+      if (mounted) _say(AppErrorMapper.message(e));
     } finally {
       if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _sendNotification() async {
-    setState(() => _sending = true);
-    try {
-      final result = await widget.api.broadcastNotification(
-        title: _notifTitleController.text.trim(),
-        body: _notifBodyController.text.trim(),
-        screen: _notifScreen,
-        code: _notifCodeController.text.trim().isEmpty ? null : _notifCodeController.text.trim(),
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Sent to ${result.recipients} users')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppErrorMapper.message(e))),
-      );
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -149,10 +142,24 @@ class _ControlPageState extends State<ControlPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Maintenance, force update & push alerts',
+            'Notifications, updates, reminders and maintenance',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 20),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.notifications_active_outlined, color: AppColors.primary),
+              title: const Text('Send notification', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                settings.pushReady
+                    ? 'To all customers. For one customer, open Users.'
+                    : 'Phones are not connected yet: the server needs the Firebase key.',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => openNotifyPage(context, widget.api),
+            ),
+          ),
+          const SizedBox(height: 12),
           if (settings.canPauseBooking) ...[
             _SectionCard(
               title: 'Stop all booking',
@@ -191,7 +198,7 @@ class _ControlPageState extends State<ControlPage> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Under maintenance'),
-                subtitle: const Text('Customer app shows maintenance bottom sheet'),
+                subtitle: const Text('Closes the customer app and shows your message until you switch this off'),
                 value: settings.maintenanceMode,
                 onChanged: _saving
                     ? null
@@ -212,44 +219,68 @@ class _ControlPageState extends State<ControlPage> {
           ),
           const SizedBox(height: 12),
           _SectionCard(
-            title: 'Force update',
+            title: 'App update',
             icon: Icons.system_update_alt_outlined,
+            children: [
+              const Text(
+                'After a new version is live in the Play Store, write its number here. '
+                'Customers with an older app then see an update message.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _latestVersionController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Newest version in the Play Store',
+                  hintText: '1.3.0',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Customers must update'),
+                subtitle: Text(
+                  _mustUpdate
+                      ? 'Older apps stay closed until they update'
+                      : 'They can tap Later and go on using the app',
+                ),
+                value: _mustUpdate,
+                onChanged: _saving ? null : (value) => setState(() => _mustUpdate = value),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _SectionCard(
+            title: 'Automatic reminder',
+            icon: Icons.alarm_outlined,
             children: [
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Require app update'),
-                subtitle: const Text('Blocks customer app until they update'),
-                value: settings.forceUpdate,
+                title: const Text('Remind customers who did not book'),
+                subtitle: const Text(
+                  'One reminder for the service they looked at most. At most once a day, never at night.',
+                ),
+                value: settings.reminderEnabled,
                 onChanged: _saving
                     ? null
-                    : (value) => setState(
-                          () => _settings = settings.copyWith(forceUpdate: value),
-                        ),
+                    : (value) => setState(() => _settings = settings.copyWith(reminderEnabled: value)),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _minAndroidController,
-                      decoration: const InputDecoration(
-                        labelText: 'Min Android version',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _minIosController,
-                      decoration: const InputDecoration(
-                        labelText: 'Min iOS version',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
+              DropdownButtonFormField<int>(
+                key: ValueKey(settings.reminderAfterHours),
+                initialValue: settings.reminderAfterHours,
+                decoration: const InputDecoration(
+                  labelText: 'Send it after',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  for (final hours in {1, 3, 6, 12, 24, settings.reminderAfterHours}.toList()..sort())
+                    DropdownMenuItem(value: hours, child: Text(hours == 1 ? '1 hour' : '$hours hours')),
                 ],
+                onChanged: _saving || !settings.reminderEnabled
+                    ? null
+                    : (value) => setState(() => _settings = settings.copyWith(reminderAfterHours: value)),
               ),
             ],
           ),
@@ -267,70 +298,6 @@ class _ControlPageState extends State<ControlPage> {
                   : const Icon(Icons.save_outlined),
               label: Text(_saving ? 'Saving…' : 'Save app settings'),
             ),
-          ),
-          const SizedBox(height: 24),
-          _SectionCard(
-            title: 'Send notification',
-            icon: Icons.notifications_active_outlined,
-            children: [
-              TextField(
-                controller: _notifTitleController,
-                decoration: const InputDecoration(
-                  labelText: 'Title',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _notifBodyController,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Message',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _notifCodeController,
-                decoration: const InputDecoration(
-                  labelText: 'Offer code (optional)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: _notifScreen,
-                decoration: const InputDecoration(
-                  labelText: 'Open screen on tap',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'offers', child: Text('Offers tab')),
-                  DropdownMenuItem(value: 'bookings', child: Text('Bookings tab')),
-                ],
-                onChanged: _sending ? null : (v) => setState(() => _notifScreen = v ?? 'offers'),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _sending ? null : _sendNotification,
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.secondary),
-                  icon: _sending
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Icon(Icons.send_rounded),
-                  label: Text(_sending ? 'Sending…' : 'Send to all users'),
-                ),
-              ),
-            ],
           ),
         ],
       ),

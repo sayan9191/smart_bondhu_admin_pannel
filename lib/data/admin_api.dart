@@ -152,21 +152,25 @@ class AdminApi {
     return AppSettings.fromJson(response.data!);
   }
 
-  Future<BroadcastResult> broadcastNotification({
+  /// Opens [serviceId] or [category] when tapped, otherwise [screen].
+  Future<BroadcastResult> sendNotification({
     required String title,
     required String body,
-    String notificationType = 'promotion',
-    String? screen,
-    String? code,
+    required String screen,
+    String? category,
+    String? serviceId,
+    String? userId,
   }) async {
     final response = await _client.dio.post<Map<String, dynamic>>(
       '/admin/notifications/broadcast',
       data: {
         'title': title,
         'body': body,
-        'notification_type': notificationType,
-        if (screen != null) 'screen': screen,
-        if (code != null) 'code': code,
+        'notification_type': 'promotion',
+        'screen': screen,
+        if (category != null) 'category': category,
+        if (serviceId != null) 'service_id': serviceId,
+        if (userId != null) 'user_id': userId,
       },
     );
     return BroadcastResult.fromJson(response.data!);

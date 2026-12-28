@@ -3,6 +3,7 @@ import 'package:smartbandhu_admin/core/app_error_mapper.dart';
 import 'package:smartbandhu_admin/core/theme/app_theme.dart';
 import 'package:smartbandhu_admin/core/utils/formatters.dart';
 import 'package:smartbandhu_admin/data/admin_api.dart';
+import 'package:smartbandhu_admin/features/control/notify_page.dart';
 import 'package:smartbandhu_admin/widgets/maintenance_view.dart';
 import 'package:smartbandhu_admin/data/models/admin_models.dart';
 
@@ -115,7 +116,11 @@ class _UsersPageState extends State<UsersPage> {
                           separatorBuilder: (_, __) => const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             final user = _data!.items[index];
-                            return _UserTile(user: user, onToggle: () => _toggleActive(user));
+                            return _UserTile(
+                              user: user,
+                              onToggle: () => _toggleActive(user),
+                              onNotify: () => openNotifyPage(context, widget.api, customer: user),
+                            );
                           },
                         ),
                 ),
@@ -154,10 +159,11 @@ class _UsersPageState extends State<UsersPage> {
 }
 
 class _UserTile extends StatelessWidget {
-  const _UserTile({required this.user, required this.onToggle});
+  const _UserTile({required this.user, required this.onToggle, required this.onNotify});
 
   final AdminUser user;
   final VoidCallback onToggle;
+  final VoidCallback onNotify;
 
   @override
   Widget build(BuildContext context) {
@@ -214,6 +220,13 @@ class _UserTile extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (user.isActive)
+                  IconButton(
+                    tooltip: 'Send notification',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onNotify,
+                    icon: const Icon(Icons.notifications_active_outlined, color: AppColors.primary),
+                  ),
                 TextButton(
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),

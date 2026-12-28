@@ -3,11 +3,25 @@ import 'package:smartbandhu_admin/core/app_error_mapper.dart';
 
 /// A form page that stays open with everything typed when saving fails.
 class FormScaffold extends StatefulWidget {
-  const FormScaffold({super.key, required this.title, required this.fields, required this.onSave, this.canSave = true});
+  const FormScaffold({
+    super.key,
+    required this.title,
+    required this.fields,
+    required this.onSave,
+    this.canSave = true,
+    this.saveLabel = 'Save',
+    this.busyLabel = 'Saving…',
+    this.confirm,
+  });
 
   final String title;
   final List<Widget> fields;
   final Future<void> Function() onSave;
+
+  /// Asked before saving; the form stays open when the answer is false.
+  final Future<bool> Function()? confirm;
+  final String saveLabel;
+  final String busyLabel;
 
   /// False while something the form needs is still loading.
   final bool canSave;
@@ -23,6 +37,7 @@ class _FormScaffoldState extends State<FormScaffold> {
 
   Future<void> _submit() async {
     if (_saving || !_form.currentState!.validate()) return;
+    if (widget.confirm != null && !await widget.confirm!() || !mounted) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -60,7 +75,7 @@ class _FormScaffoldState extends State<FormScaffold> {
                 FilledButton(
                   onPressed: _saving || !widget.canSave ? null : _submit,
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-                  child: Text(_saving ? 'Saving…' : 'Save'),
+                  child: Text(_saving ? widget.busyLabel : widget.saveLabel),
                 ),
               ],
             ),
