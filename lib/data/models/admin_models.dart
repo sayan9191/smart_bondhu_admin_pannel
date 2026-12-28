@@ -141,7 +141,7 @@ class AdminUser {
       role: json['role'] as String,
       isActive: json['is_active'] as bool,
       isVerified: json['is_verified'] as bool,
-      createdAt: DateTime.parse(json['created_at'] as String),
+      createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
       bookingsCount: json['bookings_count'] as int,
     );
   }
@@ -198,10 +198,10 @@ class AdminBooking {
       customerPhone: json['customer_phone'] as String?,
       serviceName: json['service_name'] as String,
       addressSummary: json['address_summary'] as String?,
-      scheduledAt: DateTime.parse(json['scheduled_at'] as String),
+      scheduledAt: DateTime.parse(json['scheduled_at'] as String).toLocal(),
       status: json['status'] as String,
       totalAmount: double.parse(json['total_amount'].toString()),
-      createdAt: DateTime.parse(json['created_at'] as String),
+      createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
       vendorName: json['vendor_name'] as String?,
       quantity: json['quantity'] as int? ?? 1,
       postalCode: json['postal_code'] as String?,
@@ -259,6 +259,7 @@ class AppSettings {
   const AppSettings({
     required this.maintenanceMode,
     required this.maintenanceMessage,
+    this.canPauseBooking = false,
     this.bookingPaused = false,
     this.bookingPausedMessage = '',
     required this.forceUpdate,
@@ -271,6 +272,8 @@ class AppSettings {
 
   final bool maintenanceMode;
   final String maintenanceMessage;
+  /// False when the server is too old to stop all booking.
+  final bool canPauseBooking;
   final bool bookingPaused;
   final String bookingPausedMessage;
   final bool forceUpdate;
@@ -285,6 +288,7 @@ class AppSettings {
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
         maintenanceMode: json['maintenance_mode'] as bool? ?? false,
         maintenanceMessage: json['maintenance_message'] as String? ?? '',
+        canPauseBooking: json.containsKey('booking_paused'),
         bookingPaused: json['booking_paused'] as bool? ?? false,
         bookingPausedMessage: json['booking_paused_message'] as String? ?? '',
         forceUpdate: json['force_update'] as bool? ?? false,
@@ -309,6 +313,7 @@ class AppSettings {
       AppSettings(
         maintenanceMode: maintenanceMode ?? this.maintenanceMode,
         maintenanceMessage: maintenanceMessage ?? this.maintenanceMessage,
+        canPauseBooking: canPauseBooking,
         bookingPaused: bookingPaused ?? this.bookingPaused,
         bookingPausedMessage: bookingPausedMessage ?? this.bookingPausedMessage,
         forceUpdate: forceUpdate ?? this.forceUpdate,

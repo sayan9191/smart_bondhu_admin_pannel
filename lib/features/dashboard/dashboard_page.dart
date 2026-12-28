@@ -202,13 +202,16 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
           const SizedBox(height: 20),
-          GridView.count(
-            crossAxisCount: MediaQuery.sizeOf(context).width > 700 ? 3 : 2,
+          GridView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.35,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: MediaQuery.sizeOf(context).width > 700 ? 3 : 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              // Three lines of text and the space around them, on any width.
+              mainAxisExtent: 56 + MediaQuery.textScalerOf(context).scale(80),
+            ),
             children: [
               StatCard(
                 label: 'Revenue',

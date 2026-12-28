@@ -29,7 +29,7 @@ class _ControlPageState extends State<ControlPage> {
   final _notifBodyController = TextEditingController(
     text: 'Tap to view the latest offers on Smart Bondhu.',
   );
-  final _notifCodeController = TextEditingController(text: 'WELCOME50');
+  final _notifCodeController = TextEditingController();
   String _notifScreen = 'offers';
 
   @override
@@ -153,35 +153,37 @@ class _ControlPageState extends State<ControlPage> {
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 20),
-          _SectionCard(
-            title: 'Stop all booking',
-            icon: Icons.pause_circle_outline,
-            children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Booking closed everywhere'),
-                subtitle: const Text(
-                  'Customers can still open the app but cannot book. '
-                  'To stop one service only, use Catalog > ⋮ > Pause booking.',
+          if (settings.canPauseBooking) ...[
+            _SectionCard(
+              title: 'Stop all booking',
+              icon: Icons.pause_circle_outline,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Booking closed everywhere'),
+                  subtitle: const Text(
+                    'Customers can still open the app but cannot book. '
+                    'To stop one service only, open the menu beside it in Catalog.',
+                  ),
+                  value: settings.bookingPaused,
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _settings = settings.copyWith(bookingPaused: value)),
                 ),
-                value: settings.bookingPaused,
-                onChanged: _saving
-                    ? null
-                    : (value) => setState(() => _settings = settings.copyWith(bookingPaused: value)),
-              ),
-              TextField(
-                controller: _pausedMessageController,
-                maxLines: 2,
-                maxLength: 300,
-                decoration: const InputDecoration(
-                  labelText: 'Message customers see',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+                TextField(
+                  controller: _pausedMessageController,
+                  maxLines: 2,
+                  maxLength: 300,
+                  decoration: const InputDecoration(
+                    labelText: 'Message customers see',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           _SectionCard(
             title: 'Maintenance mode',
             icon: Icons.home_repair_service_outlined,
