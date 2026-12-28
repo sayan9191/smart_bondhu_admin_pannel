@@ -3,8 +3,9 @@ import 'package:smartbandhu_admin/core/app_error_mapper.dart';
 import 'package:smartbandhu_admin/core/theme/app_theme.dart';
 
 class MaintenanceView extends StatelessWidget {
-  const MaintenanceView({super.key, this.onRetry, this.message});
+  const MaintenanceView({super.key, this.onRetry, this.message, this.title});
 
+  final String? title;
   final VoidCallback? onRetry;
   final String? message;
 
@@ -27,7 +28,10 @@ class MaintenanceView extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             Text(
-              AppErrorMapper.maintenanceTitle,
+              title ??
+                  (message == null || message == AppErrorMapper.maintenanceMessage
+                      ? AppErrorMapper.maintenanceTitle
+                      : 'Could not load'),
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
               textAlign: TextAlign.center,
             ),

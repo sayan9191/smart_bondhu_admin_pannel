@@ -276,7 +276,7 @@ class _BookingTile extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              booking.quantity > 1 ? '${booking.serviceName} × ${booking.quantity}' : booking.serviceName,
+              booking.quantity > 1 ? '${booking.serviceName} · ${booking.quantity} workers' : booking.serviceName,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 4),
@@ -294,6 +294,13 @@ class _BookingTile extends StatelessWidget {
               Text(
                 [booking.addressSummary!, if (booking.postalCode != null) 'PIN ${booking.postalCode}'].join(' · '),
                 style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+            ],
+            if (booking.cancelReason != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Cancelled by customer: ${booking.cancelReason}',
+                style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w600),
               ),
             ],
             const SizedBox(height: 6),

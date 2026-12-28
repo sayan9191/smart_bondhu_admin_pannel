@@ -163,6 +163,8 @@ class AdminBooking {
     this.vendorName,
     this.quantity = 1,
     this.postalCode,
+    this.cancelReason,
+    this.hasPartners = true,
   });
 
   final String id;
@@ -179,8 +181,13 @@ class AdminBooking {
   final String? vendorName;
   final int quantity;
   final String? postalCode;
+  final String? cancelReason;
 
-  bool get canAssignPartner => const {'pending', 'confirmed', 'assigned', 'in_progress'}.contains(status);
+  /// False while the server has no partner feature yet.
+  final bool hasPartners;
+
+  bool get canAssignPartner =>
+      hasPartners && const {'pending', 'confirmed', 'assigned', 'in_progress'}.contains(status);
 
   factory AdminBooking.fromJson(Map<String, dynamic> json) {
     return AdminBooking(
@@ -198,6 +205,8 @@ class AdminBooking {
       vendorName: json['vendor_name'] as String?,
       quantity: json['quantity'] as int? ?? 1,
       postalCode: json['postal_code'] as String?,
+      cancelReason: json['cancel_reason'] as String?,
+      hasPartners: json.containsKey('vendor_name'),
     );
   }
 }
@@ -346,6 +355,7 @@ class AdminCatalogService {
     this.pauseMessage,
     this.maxQuantity = 1,
     this.priceIsStarting = false,
+    this.canPause = true,
   });
 
   final String id;
@@ -360,6 +370,9 @@ class AdminCatalogService {
   final int maxQuantity;
   final bool priceIsStarting;
 
+  /// False while the server cannot store a pause, worker limit or "Starting" price.
+  final bool canPause;
+
   factory AdminCatalogService.fromJson(Map<String, dynamic> json) => AdminCatalogService(
         id: json['id'] as String,
         name: json['name'] as String,
@@ -372,6 +385,7 @@ class AdminCatalogService {
         pauseMessage: json['pause_message'] as String?,
         maxQuantity: json['max_quantity'] as int? ?? 1,
         priceIsStarting: json['price_is_starting'] as bool? ?? false,
+        canPause: json.containsKey('is_paused'),
       );
 }
 
@@ -415,8 +429,10 @@ class AdminCatalogCategory {
     this.description,
     this.isPaused = false,
     this.pauseMessage,
+    this.canPause = true,
   });
 
+  final bool canPause;
   final String? description;
   final bool isPaused;
   final String? pauseMessage;
@@ -426,6 +442,9 @@ class AdminCatalogCategory {
   final String slug;
   final bool isActive;
   final List<AdminCatalogSubCategory> subCategories;
+
+  /// Customers find at least one service when they open this category.
+  bool get hasVisibleServices => subCategories.any((sub) => sub.isActive && sub.services.any((s) => s.isActive));
 
   factory AdminCatalogCategory.fromJson(Map<String, dynamic> json) {
     final category = json['category'] as Map<String, dynamic>;
@@ -440,6 +459,7 @@ class AdminCatalogCategory {
       description: category['description'] as String?,
       isPaused: category['is_paused'] as bool? ?? false,
       pauseMessage: category['pause_message'] as String?,
+      canPause: category.containsKey('is_paused'),
       subCategories: subs,
     );
   }

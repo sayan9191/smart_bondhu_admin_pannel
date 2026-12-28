@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:smartbandhu_admin/core/app_error_mapper.dart';
 import 'package:smartbandhu_admin/core/theme/app_theme.dart';
@@ -28,6 +29,7 @@ class _AreasPageState extends State<AreasPage> {
   List<AdminCatalogCategory> _catalog = [];
   bool _loading = true;
   String? _error;
+  bool _missingOnServer = false;
 
   @override
   void initState() {
@@ -51,11 +53,13 @@ class _AreasPageState extends State<AreasPage> {
         _catalog = catalog;
         _loading = false;
         _error = null;
+        _missingOnServer = false;
       });
     } catch (e) {
       if (!mounted) return;
       final cause = e is ParallelWaitError ? _firstError(e) : e;
       setState(() {
+        _missingOnServer = cause is DioException && cause.response?.statusCode == 404;
         _error = AppErrorMapper.message(cause);
         _loading = false;
       });
@@ -178,7 +182,11 @@ class _AreasPageState extends State<AreasPage> {
     if (_loading) return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     if (_error != null) {
       return MaintenanceView(
-        message: _error,
+        title: _missingOnServer ? 'Areas are not switched on yet' : null,
+        message: _missingOnServer
+            ? 'The live server needs a database update before areas and partners can be used. '
+                'Until then, customers can book from every PIN code.'
+            : _error,
         onRetry: () {
           setState(() => _loading = true);
           _load();
