@@ -356,6 +356,9 @@ class AdminCatalogService {
     required this.durationMinutes,
     required this.isActive,
     this.description,
+    this.nameBn,
+    this.descriptionBn,
+    this.imageUrl,
     this.isPaused = false,
     this.pauseMessage,
     this.maxQuantity = 1,
@@ -370,6 +373,9 @@ class AdminCatalogService {
   final int durationMinutes;
   final bool isActive;
   final String? description;
+  final String? nameBn;
+  final String? descriptionBn;
+  final String? imageUrl;
   final bool isPaused;
   final String? pauseMessage;
   final int maxQuantity;
@@ -386,6 +392,9 @@ class AdminCatalogService {
         durationMinutes: json['duration_minutes'] as int,
         isActive: json['is_active'] as bool? ?? true,
         description: json['description'] as String?,
+        nameBn: json['name_bn'] as String?,
+        descriptionBn: json['description_bn'] as String?,
+        imageUrl: json['image_url'] as String?,
         isPaused: json['is_paused'] as bool? ?? false,
         pauseMessage: json['pause_message'] as String?,
         maxQuantity: json['max_quantity'] as int? ?? 1,
@@ -402,9 +411,11 @@ class AdminCatalogSubCategory {
     required this.slug,
     required this.services,
     this.isActive = true,
+    this.nameBn,
   });
 
   final bool isActive;
+  final String? nameBn;
 
   final String id;
   final String categoryId;
@@ -417,6 +428,7 @@ class AdminCatalogSubCategory {
         categoryId: json['category_id'] as String,
         name: json['name'] as String,
         slug: json['slug'] as String,
+        nameBn: json['name_bn'] as String?,
         isActive: json['is_active'] as bool? ?? true,
         services: (json['services'] as List<dynamic>? ?? [])
             .map((e) => AdminCatalogService.fromJson(e as Map<String, dynamic>))
@@ -432,6 +444,10 @@ class AdminCatalogCategory {
     required this.isActive,
     required this.subCategories,
     this.description,
+    this.nameBn,
+    this.descriptionBn,
+    this.imageUrl,
+    this.canTranslate = true,
     this.isPaused = false,
     this.pauseMessage,
     this.canPause = true,
@@ -439,6 +455,12 @@ class AdminCatalogCategory {
 
   final bool canPause;
   final String? description;
+  final String? nameBn;
+  final String? descriptionBn;
+  final String? imageUrl;
+
+  /// False while the server cannot store Bengali texts.
+  final bool canTranslate;
   final bool isPaused;
   final String? pauseMessage;
 
@@ -462,6 +484,10 @@ class AdminCatalogCategory {
       slug: category['slug'] as String,
       isActive: category['is_active'] as bool? ?? true,
       description: category['description'] as String?,
+      nameBn: category['name_bn'] as String?,
+      descriptionBn: category['description_bn'] as String?,
+      imageUrl: category['image_url'] as String?,
+      canTranslate: category.containsKey('name_bn'),
       isPaused: category['is_paused'] as bool? ?? false,
       pauseMessage: category['pause_message'] as String?,
       canPause: category.containsKey('is_paused'),

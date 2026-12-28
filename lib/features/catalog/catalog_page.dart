@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:smartbandhu_admin/core/app_error_mapper.dart';
 import 'package:smartbandhu_admin/core/theme/app_theme.dart';
 import 'package:smartbandhu_admin/core/utils/formatters.dart';
 import 'package:smartbandhu_admin/data/admin_api.dart';
 import 'package:smartbandhu_admin/data/models/admin_models.dart';
+import 'package:smartbandhu_admin/features/catalog/catalog_form_page.dart';
 import 'package:smartbandhu_admin/widgets/maintenance_view.dart';
 
 class CatalogPage extends StatefulWidget {
@@ -64,9 +65,6 @@ class _CatalogPageState extends State<CatalogPage> {
       // the data already on screen stays and the next action refreshes it.
     }
   }
-
-  String _slugify(String value) =>
-      value.toLowerCase().trim().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
 
   void _toast(String msg) {
     if (!mounted) return;
@@ -171,110 +169,29 @@ class _CatalogPageState extends State<CatalogPage> {
       ].map((s) => ' · $s').join();
 
   // ---------------- Category ----------------
-  Future<void> _addCategory() async {
-    final nameController = TextEditingController();
-    final slugController = TextEditingController();
-    final imageController = TextEditingController();
-    bool uploading = false;
-    String? uploadError;
+  bool get _canTranslate => _categories.isEmpty || _categories.first.canTranslate;
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: const Text('Add category'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(labelText: 'Category name'),
-                  onChanged: (v) {
-                    if (slugController.text.isEmpty) slugController.text = _slugify(v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(controller: slugController, decoration: const InputDecoration(labelText: 'Slug')),
-                const SizedBox(height: 14),
-                _imageField(imageController, uploading, uploadError, setLocal, (u) => uploading = u, (e) => uploadError = e),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            FilledButton(onPressed: uploading ? null : () => Navigator.pop(context, true), child: const Text('Save')),
-          ],
-        ),
-      ),
-    );
-
+  Future<void> _openForm(CatalogFormPage page) async {
+    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => page));
     if (saved != true || !mounted) return;
-    try {
-      await widget.api.createCategory(
-        name: nameController.text.trim(),
-        slug: slugController.text.trim(),
-        imageUrl: imageController.text.trim(),
-      );
-      await _refresh();
-    } catch (e) {
-      _toast(AppErrorMapper.message(e));
-    }
+    _toast('Saved. Customers see it within a minute.');
+    await _refresh();
   }
 
-  Future<void> _editCategory(AdminCatalogCategory category) async {
-    final nameController = TextEditingController(text: category.name);
-    final descController = TextEditingController(text: category.description ?? '');
-    final imageController = TextEditingController();
-    bool uploading = false;
-    String? uploadError;
+  Future<void> _addCategory() =>
+      _openForm(CatalogFormPage(api: widget.api, kind: CatalogKind.category, canTranslate: _canTranslate));
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: const Text('Edit category'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Category name')),
-                const SizedBox(height: 10),
-                TextField(controller: descController, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Description shown to customers')),
-                const SizedBox(height: 14),
-                _imageField(imageController, uploading, uploadError, setLocal, (u) => uploading = u, (e) => uploadError = e),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text('Upload a new photo to replace the current image.',
-                        style: TextStyle(fontSize: 12, color: Colors.grey)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            FilledButton(onPressed: uploading ? null : () => Navigator.pop(context, true), child: const Text('Save')),
-          ],
-        ),
-      ),
-    );
-
-    if (saved != true || !mounted) return;
-    try {
-      await widget.api.updateCategory(
-        category.id,
-        name: nameController.text.trim(),
-        description: descController.text.trim(),
-        imageUrl: imageController.text.trim(),
-      );
-      await _refresh();
-    } catch (e) {
-      _toast(AppErrorMapper.message(e));
-    }
-  }
+  Future<void> _editCategory(AdminCatalogCategory category) => _openForm(CatalogFormPage(
+        api: widget.api,
+        kind: CatalogKind.category,
+        id: category.id,
+        name: category.name,
+        nameBn: category.nameBn,
+        description: category.description,
+        descriptionBn: category.descriptionBn,
+        imageUrl: category.imageUrl,
+        canTranslate: _canTranslate,
+      ));
 
   Future<void> _deleteCategory(AdminCatalogCategory category) async {
     final ok = await _confirmDelete('category "${category.name}"',
@@ -289,69 +206,22 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   // ---------------- Sub-category ----------------
-  Future<void> _addSubCategory(AdminCatalogCategory category) async {
-    final nameController = TextEditingController();
-    final slugController = TextEditingController();
+  Future<void> _addSubCategory(AdminCatalogCategory category) => _openForm(CatalogFormPage(
+        api: widget.api,
+        kind: CatalogKind.group,
+        parentId: category.id,
+        parentName: category.name,
+        canTranslate: _canTranslate,
+      ));
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Add sub-category · ${category.name}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: 'Sub-category name'),
-              onChanged: (v) {
-                if (slugController.text.isEmpty) slugController.text = _slugify(v);
-              },
-            ),
-            const SizedBox(height: 10),
-            TextField(controller: slugController, decoration: const InputDecoration(labelText: 'Slug')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
-        ],
-      ),
-    );
-
-    if (saved != true || !mounted) return;
-    try {
-      await widget.api.createSubCategory(
-        categoryId: category.id,
-        name: nameController.text.trim(),
-        slug: slugController.text.trim(),
-      );
-      await _refresh();
-    } catch (e) {
-      _toast(AppErrorMapper.message(e));
-    }
-  }
-
-  Future<void> _editSubCategory(AdminCatalogSubCategory sub) async {
-    final nameController = TextEditingController(text: sub.name);
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit sub-category'),
-        content: TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Sub-category name')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
-        ],
-      ),
-    );
-    if (saved != true || !mounted) return;
-    try {
-      await widget.api.updateSubCategory(sub.id, name: nameController.text.trim());
-      await _refresh();
-    } catch (e) {
-      _toast(AppErrorMapper.message(e));
-    }
-  }
+  Future<void> _editSubCategory(AdminCatalogSubCategory sub) => _openForm(CatalogFormPage(
+        api: widget.api,
+        kind: CatalogKind.group,
+        id: sub.id,
+        name: sub.name,
+        nameBn: sub.nameBn,
+        canTranslate: _canTranslate,
+      ));
 
   Future<void> _deleteSubCategory(AdminCatalogSubCategory sub) async {
     final ok = await _confirmDelete('sub-category "${sub.name}"',
@@ -366,164 +236,38 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   // ---------------- Service ----------------
-  Future<void> _addService(AdminCatalogCategory category, AdminCatalogSubCategory sub) async {
-    final nameController = TextEditingController();
-    final slugController = TextEditingController();
-    final priceController = TextEditingController(text: '299');
-    final durationController = TextEditingController(text: '60');
-    final descController = TextEditingController();
-    final quantityController = TextEditingController(text: '10');
-    bool isStarting = false;
-    final imageController = TextEditingController();
-    bool uploading = false;
-    String? uploadError;
+  Future<void> _addService(AdminCatalogCategory category, AdminCatalogSubCategory sub) => _openForm(CatalogFormPage(
+        api: widget.api,
+        kind: CatalogKind.service,
+        parentId: sub.id,
+        parentName: sub.name,
+        canLimitWorkers: category.canPause,
+        canTranslate: _canTranslate,
+      ));
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: Text('Add service · ${sub.name}'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(labelText: 'Service name'),
-                  onChanged: (v) {
-                    if (slugController.text.isEmpty) slugController.text = _slugify(v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(controller: slugController, decoration: const InputDecoration(labelText: 'Slug')),
-                const SizedBox(height: 10),
-                TextField(controller: priceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price (INR)')),
-                const SizedBox(height: 10),
-                TextField(controller: durationController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Duration (minutes)')),
-                const SizedBox(height: 10),
-                TextField(controller: descController, decoration: const InputDecoration(labelText: 'Description shown to customers'), minLines: 2, maxLines: 6),
-                if (category.canPause) ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: quantityController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Most workers per booking',
-                      helperText: '1 hides the number of workers in the app.',
-                    ),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Show as "Starting" price'),
-                    value: isStarting,
-                    onChanged: (v) => setLocal(() => isStarting = v),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                _imageField(imageController, uploading, uploadError, setLocal, (u) => uploading = u, (e) => uploadError = e),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            FilledButton(onPressed: uploading ? null : () => Navigator.pop(context, true), child: const Text('Save')),
-          ],
-        ),
-      ),
-    );
+  Future<void> _editService(AdminCatalogService service) => _openForm(CatalogFormPage(
+        api: widget.api,
+        kind: CatalogKind.service,
+        id: service.id,
+        name: service.name,
+        nameBn: service.nameBn,
+        description: service.description,
+        descriptionBn: service.descriptionBn,
+        imageUrl: service.imageUrl,
+        price: service.basePrice,
+        minutes: service.durationMinutes,
+        maxQuantity: service.maxQuantity,
+        priceIsStarting: service.priceIsStarting,
+        canLimitWorkers: service.canPause,
+        canTranslate: _canTranslate,
+      ));
 
-    if (saved != true || !mounted) return;
-    try {
-      await widget.api.createService(
-        subCategoryId: sub.id,
-        name: nameController.text.trim(),
-        slug: slugController.text.trim(),
-        basePrice: double.tryParse(priceController.text.trim()) ?? 0,
-        durationMinutes: int.tryParse(durationController.text.trim()) ?? 60,
-        maxQuantity: int.tryParse(quantityController.text.trim()) ?? 1,
-        priceIsStarting: isStarting,
-        description: descController.text.trim(),
-        imageUrl: imageController.text.trim(),
-      );
-      await _refresh();
-    } catch (e) {
-      _toast(AppErrorMapper.message(e));
-    }
-  }
-
-  Future<void> _editService(AdminCatalogService service) async {
-    final nameController = TextEditingController(text: service.name);
-    final priceController = TextEditingController(text: service.basePrice.toStringAsFixed(0));
-    final durationController = TextEditingController(text: service.durationMinutes.toString());
-    final descController = TextEditingController(text: service.description ?? '');
-    final quantityController = TextEditingController(text: service.maxQuantity.toString());
-    bool isStarting = service.priceIsStarting;
-    final imageController = TextEditingController();
-    bool uploading = false;
-    String? uploadError;
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: const Text('Edit service'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Service name')),
-                const SizedBox(height: 10),
-                TextField(controller: priceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price (INR)')),
-                const SizedBox(height: 10),
-                TextField(controller: durationController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Duration (minutes)')),
-                const SizedBox(height: 10),
-                TextField(controller: descController, decoration: const InputDecoration(labelText: 'Description shown to customers'), minLines: 2, maxLines: 6),
-                if (service.canPause) ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: quantityController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Most workers per booking',
-                      helperText: '1 hides the number of workers in the app.',
-                    ),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Show as "Starting" price'),
-                    value: isStarting,
-                    onChanged: (v) => setLocal(() => isStarting = v),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                _imageField(imageController, uploading, uploadError, setLocal, (u) => uploading = u, (e) => uploadError = e),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            FilledButton(onPressed: uploading ? null : () => Navigator.pop(context, true), child: const Text('Save')),
-          ],
-        ),
-      ),
-    );
-
-    if (saved != true || !mounted) return;
-    try {
-      await widget.api.updateService(
-        service.id,
-        name: nameController.text.trim(),
-        basePrice: double.tryParse(priceController.text.trim()),
-        durationMinutes: int.tryParse(durationController.text.trim()),
-        description: descController.text.trim(),
-        maxQuantity: int.tryParse(quantityController.text.trim()),
-        priceIsStarting: isStarting,
-        imageUrl: imageController.text.trim(),
-      );
-      await _refresh();
-    } catch (e) {
-      _toast(AppErrorMapper.message(e));
-    }
+  /// The link for an advertisement: it opens the app, or Play Store without the app.
+  Future<void> _copyLink(String target) async {
+    await Clipboard.setData(ClipboardData(
+      text: 'https://smartbondhu.in/app/?$target&utm_source=meta&utm_medium=paid&utm_campaign=app',
+    ));
+    _toast('Ad link copied. Paste it as the website link of your ad.');
   }
 
   Future<void> _deleteService(AdminCatalogService service) async {
@@ -535,34 +279,6 @@ class _CatalogPageState extends State<CatalogPage> {
     } catch (e) {
       _toast(AppErrorMapper.message(e));
     }
-  }
-
-  Widget _imageField(
-    TextEditingController controller,
-    bool uploading,
-    String? uploadError,
-    void Function(void Function()) setLocal,
-    void Function(bool) setUploading,
-    void Function(String?) setError,
-  ) {
-    return _ImagePickerField(
-      api: widget.api,
-      imageController: controller,
-      uploading: uploading,
-      uploadError: uploadError,
-      onStart: () => setLocal(() {
-        setUploading(true);
-        setError(null);
-      }),
-      onDone: (url) => setLocal(() {
-        controller.text = url;
-        setUploading(false);
-      }),
-      onError: (msg) => setLocal(() {
-        setUploading(false);
-        setError(msg);
-      }),
-    );
   }
 
   @override
@@ -653,7 +369,9 @@ class _CatalogPageState extends State<CatalogPage> {
                 PopupMenuButton<String>(
                   tooltip: 'Category options',
                   onSelected: (v) {
-                    if (v == 'edit') {
+                    if (v == 'link') {
+                      _copyLink('category=${category.slug}');
+                    } else if (v == 'edit') {
                       _editCategory(category);
                     } else if (v == 'delete') {
                       _deleteCategory(category);
@@ -674,6 +392,7 @@ class _CatalogPageState extends State<CatalogPage> {
                     else
                       const PopupMenuItem(value: 'pause', child: Text('Pause booking')),
                     PopupMenuItem(value: 'visibility', child: Text(category.isActive ? 'Hide from app' : 'Show in app')),
+                    const PopupMenuItem(value: 'link', child: Text('Copy ad link')),
                     const PopupMenuItem(value: 'delete', child: Text('Delete category')),
                   ],
                 ),
@@ -781,7 +500,9 @@ class _CatalogPageState extends State<CatalogPage> {
       trailing: PopupMenuButton<String>(
         tooltip: 'Service options',
         onSelected: (v) {
-          if (v == 'edit') {
+          if (v == 'link') {
+            _copyLink('service=${service.id}');
+          } else if (v == 'edit') {
             _editService(service);
           } else if (v == 'delete') {
             _deleteService(service);
@@ -802,87 +523,10 @@ class _CatalogPageState extends State<CatalogPage> {
           else
             const PopupMenuItem(value: 'pause', child: Text('Pause booking')),
           PopupMenuItem(value: 'visibility', child: Text(shown ? 'Hide from app' : 'Show in app')),
+          const PopupMenuItem(value: 'link', child: Text('Copy ad link')),
           const PopupMenuItem(value: 'delete', child: Text('Delete')),
         ],
       ),
-    );
-  }
-}
-
-/// Image field used in the dialogs: pick a photo from the gallery, upload it
-/// (the backend compresses it), and keep the resulting public URL.
-class _ImagePickerField extends StatelessWidget {
-  const _ImagePickerField({
-    required this.api,
-    required this.imageController,
-    required this.uploading,
-    required this.uploadError,
-    required this.onStart,
-    required this.onDone,
-    required this.onError,
-  });
-
-  final AdminApi api;
-  final TextEditingController imageController;
-  final bool uploading;
-  final String? uploadError;
-  final VoidCallback onStart;
-  final void Function(String url) onDone;
-  final void Function(String message) onError;
-
-  Future<void> _pick() async {
-    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 2000);
-    if (picked == null) return;
-    onStart();
-    try {
-      final url = await api.uploadCatalogImage(picked.path);
-      onDone(url);
-    } catch (e) {
-      onError(AppErrorMapper.message(e));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasImage = imageController.text.isNotEmpty;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Align(alignment: Alignment.centerLeft, child: Text('Image', style: TextStyle(fontWeight: FontWeight.w600))),
-        const SizedBox(height: 8),
-        if (hasImage)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.network(
-                imageController.text,
-                height: 120,
-                width: 120,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox(height: 120, width: 120, child: Icon(Icons.broken_image_outlined)),
-              ),
-            ),
-          ),
-        OutlinedButton.icon(
-          onPressed: uploading ? null : _pick,
-          icon: uploading
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.photo_library_outlined, size: 18),
-          label: Text(uploading ? 'Uploading...' : (hasImage ? 'Change image' : 'Choose from gallery')),
-        ),
-        if (uploadError != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(uploadError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
-          ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: imageController,
-          decoration: const InputDecoration(labelText: 'Image URL (auto-filled, or paste one)', isDense: true),
-        ),
-      ],
     );
   }
 }

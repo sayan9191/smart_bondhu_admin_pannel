@@ -194,53 +194,11 @@ class AdminApi {
     return response.data!['image_url'] as String;
   }
 
-  Future<void> createCategory({
-    required String name,
-    required String slug,
-    String? imageUrl,
-  }) async {
-    await _client.dio.post('/admin/catalog/categories', data: {
-      'name': name,
-      'slug': slug,
-      if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
-    });
-  }
-
-  Future<void> createSubCategory({
-    required String categoryId,
-    required String name,
-    required String slug,
-  }) async {
-    await _client.dio.post('/admin/catalog/sub-categories', data: {
-      'category_id': categoryId,
-      'name': name,
-      'slug': slug,
-    });
-  }
-
-  Future<void> createService({
-    required String subCategoryId,
-    required String name,
-    required String slug,
-    required double basePrice,
-    required int durationMinutes,
-    String? description,
-    String? imageUrl,
-    int maxQuantity = 1,
-    bool priceIsStarting = false,
-  }) async {
-    await _client.dio.post('/admin/catalog/services', data: {
-      'sub_category_id': subCategoryId,
-      'name': name,
-      'slug': slug,
-      'base_price': basePrice,
-      'duration_minutes': durationMinutes,
-      'max_quantity': maxQuantity,
-      'price_is_starting': priceIsStarting,
-      if (description != null && description.isNotEmpty) 'description': description,
-      if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
-    });
-  }
+  /// Adds ([id] is null) or changes a category, sub-category or service.
+  /// [kind] is `categories`, `sub-categories` or `services`.
+  Future<void> saveCatalogItem(String kind, String? id, Map<String, Object?> data) => id == null
+      ? _client.dio.post<dynamic>('/admin/catalog/$kind', data: data)
+      : _client.dio.patch<dynamic>('/admin/catalog/$kind/$id', data: data);
 
   /// Pause / resume or hide / show. [kind] is `categories`, `sub-categories`
   /// or `services` (sub-categories can be hidden but not paused).
@@ -255,41 +213,6 @@ class AdminApi {
       if (isActive != null) 'is_active': isActive,
       if (isPaused != null) 'is_paused': isPaused,
       if (pauseMessage != null) 'pause_message': pauseMessage,
-    });
-  }
-
-  Future<void> updateCategory(String id, {String? name, String? imageUrl, String? description}) async {
-    await _client.dio.patch('/admin/catalog/categories/$id', data: {
-      if (description != null) 'description': description,
-      if (name != null && name.isNotEmpty) 'name': name,
-      if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
-    });
-  }
-
-  Future<void> updateSubCategory(String id, {String? name}) async {
-    await _client.dio.patch('/admin/catalog/sub-categories/$id', data: {
-      if (name != null && name.isNotEmpty) 'name': name,
-    });
-  }
-
-  Future<void> updateService(
-    String id, {
-    String? name,
-    double? basePrice,
-    int? durationMinutes,
-    String? description,
-    String? imageUrl,
-    int? maxQuantity,
-    bool? priceIsStarting,
-  }) async {
-    await _client.dio.patch('/admin/catalog/services/$id', data: {
-      if (name != null && name.isNotEmpty) 'name': name,
-      if (basePrice != null) 'base_price': basePrice,
-      if (durationMinutes != null) 'duration_minutes': durationMinutes,
-      if (maxQuantity != null) 'max_quantity': maxQuantity,
-      if (priceIsStarting != null) 'price_is_starting': priceIsStarting,
-      if (description != null) 'description': description,
-      if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
     });
   }
 

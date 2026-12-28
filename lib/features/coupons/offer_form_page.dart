@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:smartbandhu_admin/core/app_error_mapper.dart';
 import 'package:smartbandhu_admin/data/admin_api.dart';
 import 'package:smartbandhu_admin/data/models/admin_models.dart';
+import 'package:smartbandhu_admin/widgets/form_scaffold.dart';
 
 /// Add or edit one offer. Stays open with everything typed when saving fails.
 class OfferFormPage extends StatefulWidget {
@@ -57,7 +57,7 @@ class _OfferFormPageState extends State<OfferFormPage> {
   Widget build(BuildContext context) {
     final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))];
     const number = TextInputType.numberWithOptions(decimal: true);
-    return _FormScaffold(
+    return FormScaffold(
       title: widget.offer == null ? 'Add offer' : 'Edit offer',
       onSave: _save,
       fields: [
@@ -158,7 +158,7 @@ class _RewardFormPageState extends State<RewardFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return _FormScaffold(
+    return FormScaffold(
       title: widget.reward == null ? 'Add reward' : 'Edit reward',
       onSave: () => widget.onSave(Reward(title: _title.text.trim(), detail: _detail.text.trim())),
       fields: [
@@ -179,68 +179,6 @@ class _RewardFormPageState extends State<RewardFormPage> {
           decoration: const InputDecoration(labelText: 'How to get it', border: OutlineInputBorder()),
         ),
       ],
-    );
-  }
-}
-
-class _FormScaffold extends StatefulWidget {
-  const _FormScaffold({required this.title, required this.fields, required this.onSave});
-
-  final String title;
-  final List<Widget> fields;
-  final Future<void> Function() onSave;
-
-  @override
-  State<_FormScaffold> createState() => _FormScaffoldState();
-}
-
-class _FormScaffoldState extends State<_FormScaffold> {
-  final _form = GlobalKey<FormState>();
-  bool _saving = false;
-  String? _error;
-
-  Future<void> _submit() async {
-    if (_saving || !_form.currentState!.validate()) return;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await widget.onSave();
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = AppErrorMapper.message(e);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
-      body: SafeArea(
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              for (final field in widget.fields) ...[field, const SizedBox(height: 16)],
-              if (_error != null) ...[
-                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                const SizedBox(height: 16),
-              ],
-              FilledButton(
-                onPressed: _saving ? null : _submit,
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-                child: Text(_saving ? 'Saving…' : 'Save'),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
