@@ -180,6 +180,24 @@ class AdminBooking {
   final DateTime createdAt;
   final String? vendorName;
   final int quantity;
+
+  /// "3 bikes", "2 trees". Keep the rules the same as `BookingUnit` in the customer app.
+  String get quantityText {
+    final name = serviceName.toLowerCase();
+    final unit = _units.entries.where((e) => e.value.hasMatch(name)).firstOrNull?.key ?? 'worker';
+    return quantity == 1 ? '1 $unit' : '$quantity ${unit}s';
+  }
+
+  /// The first match wins.
+  static final _units = {
+    'bike': RegExp(r'\bbikes?\b'),
+    'car': RegExp(r'\bcars?\b|\bwash\b|premium deep cleaning'),
+    'tree': RegExp(r'harvest|\btrees?\b'),
+    'hour': RegExp(r'per hour extra|extra hour'),
+    'driver': RegExp(r'\bdriv(er|ers|ing|e)\b|pickup'),
+    'cook': RegExp(r'\bcook|\d persons\b|breakfast|\bmenu\b'),
+    'helper': RegExp(r'\bhelpers?\b'),
+  };
   final String? postalCode;
   final String? cancelReason;
 

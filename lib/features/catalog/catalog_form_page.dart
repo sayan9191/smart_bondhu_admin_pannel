@@ -223,8 +223,8 @@ class _CatalogFormPageState extends State<CatalogFormPage> {
               keyboardType: TextInputType.number,
               inputFormatters: digits,
               decoration: const InputDecoration(
-                labelText: 'Most workers per booking',
-                helperText: '1 hides the number of workers in the app.',
+                labelText: 'Most per booking',
+                helperText: 'Workers, cars, bikes, trees… 1 hides the choice in the app.',
                 border: OutlineInputBorder(),
               ),
               validator: _whole(1, 10),

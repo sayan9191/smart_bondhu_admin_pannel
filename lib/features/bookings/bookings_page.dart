@@ -276,7 +276,7 @@ class _BookingTile extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              booking.quantity > 1 ? '${booking.serviceName} · ${booking.quantity} workers' : booking.serviceName,
+              booking.quantity > 1 ? '${booking.serviceName} · ${booking.quantityText}' : booking.serviceName,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 4),
