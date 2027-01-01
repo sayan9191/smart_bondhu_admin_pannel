@@ -4,6 +4,7 @@ import 'package:smartbandhu_admin/core/theme/app_theme.dart';
 import 'package:smartbandhu_admin/core/utils/formatters.dart';
 import 'package:smartbandhu_admin/data/admin_api.dart';
 import 'package:smartbandhu_admin/data/models/admin_models.dart';
+import 'package:smartbandhu_admin/widgets/call_button.dart';
 import 'package:smartbandhu_admin/widgets/maintenance_view.dart';
 import 'package:smartbandhu_admin/widgets/status_badge.dart';
 
@@ -281,9 +282,10 @@ class _BookingTile extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              booking.customerName ?? booking.customerPhone ?? booking.customerEmail ?? '—',
+              booking.customerName ?? booking.customerEmail ?? 'Customer',
               style: const TextStyle(color: AppColors.textSecondary),
             ),
+            if (booking.customerPhone?.trim().isNotEmpty ?? false) CallButton(phone: booking.customerPhone!),
             const SizedBox(height: 4),
             Text(
               '${dateTimeFormat.format(booking.scheduledAt)} · ${currencyFormat.format(booking.totalAmount)}',
